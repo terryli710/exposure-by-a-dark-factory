@@ -1,0 +1,32 @@
+38548c46fd01a4e071b26e5787af7017ec09605b
+
+Stage 4 accepted 2026-12-17 06:38 PST (opened 03:09, budget ends 07:09). Last stage.
+
+Evidence
+- tester ACCEPT 38548c4: acceptance/verdicts/stage-4-38548c46fd01a4e071b26e5787af7017ec09605b.md (commit 2416010). Sealed suite digest ac103005… (amendment 1) 871/871 on a fresh no-cache clone; check command claimed stage 4; RUN.md word for word (pytest without numpy 65 passed 1 skipped; in-image unittest 20 OK; example summary as_of=36 risk 86210, known=38 risk 78308); late4mem no OOM, 1.01–1.06 GiB, flat over 10 imports.
+- auditor ACCEPT 38548c4: audit/verdicts/stage-4-38548c46fd01a4e071b26e5787af7017ec09605b.md (commit 384c2df). 100/100 obligations marked in audit/stage-4.md; oracle4 with restarts equal to the auditor's model; fullsize4 16,724 requests equal; kill/export round trip; edges5 0 failures; stage-1/2/3 imports with floors; dashboard every state at 375/1280 (withdrawn count shown).
+- lead check command on clean clone of 38548c4: "claimed stage: 4 on the shipped checks" (checks/lead-s4-38548c4/report.json).
+- accept-check 4 38548c4… → "complete: stage 4 at 38548c46…", exit 0.
+
+Revisions
+- 4be71fa REJECTED (auditor): KL1 rule 4 on planted csp4 instances, 0 upgrades at the 0.7 s net (7 of 24 grid cases). Against-code 1 of 2. Tester partial added: KL1 under load, RUN.md pytest needed numpy, memory after reset over late-scan state up to 2.36 GiB with one OOM (note).
+- 4ee6748 REJECTED (auditor): KL1 only (grid 16–20 of 24 by process). Against-code 2 of 2 → KL1 a known limit from then on. Changes: compiled SAT completion (Glucose 4 + restarts) replaced the pure-Python searches; NP-completeness argument (DECISIONS D4.8); reset releases memory; RUN.md test command works without numpy; screen notes (amended badge, closing action per Act-first item, plain error words, trend first on phone).
+- 38548c4 (revision 3, final): withdrawn count on the screen (integer arrived as text), KL1 recorded in NOTES. ACCEPT by both.
+- Rejections in this stage: 2 (both on data built against the code).
+- Improvement attempts: none committed (the stage time went to KL1; quality measured on the accepted server code).
+
+Decision quality (tester, 24 fresh quarters: 4 profiles × {default, largest} × 3 seeds, vs stage-4 starting policy; measured on 4ee6748, server code identical to 38548c4)
+- mean 66.4, worst 46.2 (standard-default 491156375). Default 64.4 / 46.2; largest 68.3 / 55.2. No quarter worse than the start; every one better.
+- Worst share: standard and interrupted profiles where the start is already lean. Shared and staggered best (73.9–75.8).
+- Paper scenarios V1 780, V2 1349, V3 1100, V5 3460 at best; V4 (failed upgrade) 130 = best without foresight of the failure (hindsight 50).
+- Builder's loss split (world_4, 18 quarters): slot shortage 79%, coupling 8.6%, failed-upgrade retry 5.1%, window wait 4.8%; overdue ×5 is about half the weight in dense quarters.
+
+Known limits
+- KL1 (stage-3 rule 4: "A plan's upgrades take fewer than `slots` slots only when no set of upgrades of one deployment, which rule 3 allows to be added to the plan together, would close an open exposure"; auditor obligation 79, tester sealed obligations 49, 50, 59). Data: planted csp4 instance, one deployment, 30 packages, V 50–100 versions, K 3–6 requires per release at 25% interval width, 50% moved, planted closing set 11–19, slots 1000. On 38548c4: auditor grid (seeds 3,5 × V 80/90/100 × K 3..6) 20 of 24 closed (load 6–8); tester 16 of 24 and 5 of the 10 stage-3 instances (load 3.3–3.7); each miss stops at the 0.7 s net with 0 upgrades, rule 3 kept, every answer < 1 s; the set of misses changes with the process. Command: python audit/tools/csp4.py http://127.0.0.1:<port> 5 30 90 25 50 4 → 0.713–0.717 s, 0 upgrades, planted set 17. Not seen on full-size random data (r34, trap3, fullsize4, test_scale4) or in any simulator quarter. Builder's DECISIONS D4.8 argues the question is NP-complete (reduction from 3-SAT), so no method answers every allowed instance within 1 s; leading SAT solvers took 9–46 s on the dumped questions.
+
+Open notes (not findings)
+- Reads wait behind a plan at the net up to 0.79 s with 50 in flight; known exposure reads over a late-scan state up to 0.75 s; export crane max history 0.85–1.24 s under others' load; import of crane document 5.2–6.3 s (inside 10 s).
+- Screen (auditor): on the phone put Act first directly under the figures; an "accepted" hide switch; name the withdrawn advisories behind the count. No time left to do them.
+- Carried: global lock.
+
+Assumptions: rulings S1–S14 in plan/rulings-4.md (S5 stage-1/2 import floors, S6 withdrawn first among state refusals, S10 late scan naming a later-dated release accepted — ASSUMPTIONS); P1–P12, Q1–Q11, R1–R20 continue.

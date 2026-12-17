@@ -90,3 +90,7 @@
 - 06:09 lead check on clean clone of 4ee6748: "claimed stage: 4 on the shipped checks" (checks/lead-s4-4ee6748). Waiting for verdicts.
 - 06:23 4ee6748 REJECTED by auditor (KL1 only, grid 16-20/24). Rejections stage 4: 2 (2 against-code) -> KL1 is a known limit from now on. Fix request for revision 3 (withdrawn count note + KL1 in NOTES) sent; tester called off.
 - 06:25 revision 3 38548c4 (withdrawn count + KL1 in NOTES) sent to both judges as FINAL.
+- 06:25 lead check on clean clone of 38548c4: "claimed stage: 4 on the shipped checks" (checks/lead-s4-38548c4). Waiting for verdicts.
+- 06:31 tester partial on 4ee6748: nothing beyond KL1 (suite 871/871, late4mem 1.0-1.1 GiB, check stage 4, RUN.md ok). Quality on 4ee6748 (= server code of 38548c4): default 12 mean 64.4 worst 46.2 (standard-default 491156375), all better than start; largest 11/12 at 55.2-81.1. Scenarios V1-V3,V5 best; V4 130 (draw-blind best). KL1: ten 6/10, grid 20/24.
+- 06:33 auditor ACCEPT 38548c4 (384c2df), KL1 known limit, 100/100 obligations. Waiting for tester verdict.
+- 06:37 tester ACCEPT 38548c4 (2416010). accept-check 4 exit 0. STAGE 4 ACCEPTED at 38548c46fd01a4e071b26e5787af7017ec09605b (KL1 known limit). Rejections stage 4: 2 (2 against-code). Final report written.
