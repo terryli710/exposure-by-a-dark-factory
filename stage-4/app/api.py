@@ -4,7 +4,7 @@ import re
 import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import bodies, dashboard, reads
+from . import bodies, dashboard, notes, reads
 from . import validate as v
 from .service import ADVISORY_PATH, error, parse
 from .versions import ECOSYSTEMS
@@ -39,6 +39,7 @@ ROUTES = [
     ("GET", ("exposures",), "exposures", {"team", "ops"}),
     ("POST", ("plans",), "plan", {"ops"}),
     ("GET", ("summary",), "summary", {"ops"}),
+    ("GET", ("dashboard", "notes"), "dashboard_notes", {"ops"}),
     ("POST", ("yanks",), "yank", {"feed"}),
     ("POST", ("freezes",), "freeze", {"team", "ops"}),
 ]
@@ -218,6 +219,9 @@ def _read(st, name, pid, caller, kind, query):
     if name == "get_deployment":
         as_of = _as_of(st, _query(query, ("as_of",)))
         return 200, {"deployment": st.deployments[pid].to_json(as_of)}, None
+    if name == "dashboard_notes":
+        _query(query, ())
+        return 200, notes.dashboard_notes(st), None
     if name == "summary":
         one = _query(query, ("as_of", "known"))
         as_of = _as_of(st, one)

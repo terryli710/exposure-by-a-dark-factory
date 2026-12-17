@@ -115,3 +115,26 @@ Revisions (screenshots at 375 and 1280 px, Playwright in a container; run/builde
    other figures. Checked at both widths: no horizontal scroll at 375 px, no console errors,
    the 3 urgent items and "Show all N" are above the fold, "Show the next 50" adds rows 51-100
    and 101-150 on a 300-deployment fleet.
+
+## Stage-4 fix (lead's screen notes on 4be71fa)
+- Rows carry an "amended day N" badge when their advisory was amended. The counts line adds
+  "· N advisories withdrawn (fleet)" when any were withdrawn. Both come from GET
+  /dashboard/notes (ops token), beside the fixed parts, which are unchanged.
+- Each Act-first item says what to do: "Move <package> to <version>" (the oldest released,
+  unyanked version outside the advisory's ranges), or "No fixed release yet: watch the feed".
+  Its head says how late the item is: "Exploited and 21 days overdue", or "Exploited — due
+  day 40".
+- A failed read says it in plain words: "The fleet could not be read: the service did not
+  answer. Try Refresh in a moment." It no longer shows the browser's "(Failed to fetch)".
+- Phone order: the risk trend comes first, then the filter and counts, then Act first, then
+  the list. There is no gap between Act first and the list on an empty screen (row-gap 0, one
+  margin rule).
+
+Revisions (Playwright in a container, run/builder/shots/n4.py, example loaded by seed_example.py):
+1. Act lines were present and the trend was first on the phone: Act first starts at y 653 of
+   812, and there is no horizontal scroll at 375 or 1280. Seen: "21 days overdue" stood twice
+   in each item, in the head and in the action line. Changed: the head carries the lateness
+   ("Exploited and 21 days overdue") and the action line only the move.
+2. Rechecked at both widths: the action lines read "Move tlscore to 1.1.1w-1"; the amended
+   badges show; the error words are as above with all reads failing; and there are no
+   console errors.

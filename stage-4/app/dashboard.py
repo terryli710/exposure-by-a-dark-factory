@@ -126,12 +126,15 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
 .urgent li.exploited { border-left-color:var(--red); }
 .urgent .why { font-weight:600; font-size:13px; }
 .urgent .what { font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
+.urgent .act { font-size:13px; font-weight:600; color:var(--ink); }
+.badge.amended { background:#eef2ff; color:#3730a3; }
 .k { display:none; }
 [hidden] { display:none !important; }
 @media (max-width:900px) {
-  .layout { grid-template-columns:minmax(0,1fr); row-gap:14px;
-            grid-template-areas:"filt" "urg" "trend" "list"; grid-template-rows:auto; }
-  .layout > .trend { margin:0; }
+  /* the risk trend first; gaps as margins, so a hidden part leaves no gap */
+  .layout { grid-template-columns:minmax(0,1fr); row-gap:0;
+            grid-template-areas:"trend" "filt" "urg" "list"; grid-template-rows:auto; }
+  .layout > * { margin:0 0 14px 0 !important; }
   .filterbar { border-bottom:1px solid var(--line) !important; border-radius:10px !important;
                padding-bottom:12px !important; }
   .listpanel { border-top:1px solid var(--line) !important; border-radius:10px !important;
@@ -257,6 +260,7 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
   var lastSummary = null;   // previous reading, to show how the figures moved
   var busy = false;
   var allRead = null;       // every exposure read for Act first: {list, complete}
+  var notes = null;         // GET /dashboard/notes: amended days, withdrawn count, closing versions
   var readAt = null;        // when the figures on screen were read (Date)
   var failedAt = null;      // when the last read failed, if it did after readAt
 
@@ -410,6 +414,15 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
       st.appendChild(document.createTextNode(" "));
       st.appendChild(b2);
     }
+    var amended = notes && notes.amended ? notes.amended[e.advisory_id] : undefined;
+    if (amended !== undefined && amended !== null) {
+      var b4 = document.createElement("span");
+      b4.className = "badge amended";
+      b4.title = "The advisory was amended on day " + amended + "; due day and ranges are the amended ones";
+      b4.textContent = "amended day " + amended;
+      st.appendChild(document.createTextNode(" "));
+      st.appendChild(b4);
+    }
     if (e.accepted_until !== null && e.accepted_until !== undefined) {
       var b3 = document.createElement("span");
       b3.className = "badge accepted";
@@ -490,6 +503,10 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
     el.appendChild(document.createTextNode(" · "));
     part("o", o.toLocaleString("en-US") + " overdue");
     if (a) { el.appendChild(document.createTextNode(" · " + a.toLocaleString("en-US") + " accepted")); }
+    if (notes && typeof notes.withdrawn === "number") {
+      el.appendChild(document.createTextNode(" · " + notes.withdrawn.toLocaleString("en-US") +
+        (notes.withdrawn === 1 ? " advisory" : " advisories") + " withdrawn (fleet)"));
+    }
     if (!allRead.complete) {
       el.appendChild(document.createTextNode(" (of the first " + allRead.list.length + " read)"));
     }
@@ -561,25 +578,33 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
       li.className = accepted(e) ? "accepted" : e.exploited ? "exploited" : "overdue";
       var why = document.createElement("div");
       why.className = "why";
-      var late = "";
+      var late = "", n = null;
       try {
-        var n = BigInt(day) - BigInt(e.fix_by);
+        n = BigInt(day) - BigInt(e.fix_by);
         late = " " + n.toString() + (n === BigInt(1) ? " day" : " days");
       } catch (x) {}
       why.textContent = accepted(e) ? "Exploited — risk accepted until day " + e.accepted_until :
-                        e.exploited && e.overdue ? "Exploited and overdue" + late :
+                        e.exploited && e.overdue ? "Exploited and" + late + " overdue" :
                         e.exploited ? "Exploited — due day " + e.fix_by :
-                        "Overdue" + late + " (due day " + e.fix_by + ")";
+                        (late ? late.trim() + " overdue" : "Overdue") + " (due day " + e.fix_by + ")";
       var what = document.createElement("div");
       what.className = "what";
       what.textContent = e.deployment_id + " · " + e.ecosystem + " " + e.package + " " +
                          e.version + " · " + e.advisory_id;
+      // the action: the version that closes it (how late it is, the line above says)
+      var act = document.createElement("div");
+      act.className = "act";
+      var to = notes && notes.closing ? notes.closing[e.deployment_id + "/" + e.advisory_id] : undefined;
+      act.textContent = to ? "Move " + e.package + " to " + to :
+                        to === null ? "No fixed release yet: watch the feed" :
+                        "Move " + e.package + " out of the advisory's ranges";
       var where = document.createElement("div");
       where.className = "pos";
       where.textContent = (k + 1) + " of " + hot.length + " urgent · row " + pos + " of " +
                           total + (res.complete ? "" : "+") + " · show row →";
       li.appendChild(why);
       li.appendChild(what);
+      li.appendChild(act);
       li.appendChild(where);
       li.addEventListener("click", function () { jumpTo(e, li, pos, total); });
       li.addEventListener("keydown", function (ev) {
@@ -673,6 +698,11 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
       .then(function (s) { summary = s; return loadRows(token); })
       .then(function (r) { rows = r; return readAll(token); })
       .then(function (all) {
+        // the notes only add to the screen: without them it is drawn as before
+        return read("/dashboard/notes", token).then(function (n) { notes = n; return all; },
+                                                    function () { notes = null; return all; });
+      })
+      .then(function (all) {
         $("error").hidden = true;
         $("error").textContent = "";
         $("problem").hidden = true;
@@ -710,9 +740,10 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
           if (readAt && !$("fleet").hidden) { failedAt = new Date(); failFleet(); }
           else { hideFleet(); }
           showAge();
-          $("problem").textContent = "The fleet could not be read (" +
-            (err && err.message ? err.message : "no answer from the service") +
-            "). Try Refresh in a moment.";
+          // a network failure (fetch's TypeError) is told in plain words, not the browser's
+          $("problem").textContent = "The fleet could not be read: " +
+            (err && !(err instanceof TypeError) && err.message ? err.message :
+             "the service did not answer.") + " Try Refresh in a moment.";
           $("problem").hidden = false;
           $("status").textContent = "";
         }

@@ -405,3 +405,33 @@ def test_export_import_keeps_stage4_history(c):
     assert again == reads
     # no floor of its own: a late scan is still allowed
     assert scan(c, "d1", [("libz", "2.0.0")], day=1).status_code == 200
+
+
+# ---- operations screen notes (stage-4 fix: lead's screen notes 2 to 4) ----------------
+def test_dashboard_notes_amended_withdrawn_and_closing_version(c):
+    libz(c)
+    scan(c, "d1", [("libz", "1.1.0")], day=1)
+    adv(c, "A1", "libz", "1.2.0", day=2)
+    n = get(c, "/dashboard/notes", O).json()
+    assert n == {"amended": {}, "withdrawn": 0, "closing": {"d1/A1": "1.2.0"}}
+    amend(c, "A1", {"day": 5, "ranges": [{"introduced": None, "fixed": "2.0.0"}]})
+    adv(c, "A2", "libz", "1.2.0", day=6)
+    withdraw(c, "A2", 7)
+    n = get(c, "/dashboard/notes", O).json()
+    # the amended ranges: 1.2.0 is still covered, 2.0.0 closes it
+    assert n == {"amended": {"A1": 5}, "withdrawn": 1, "closing": {"d1/A1": "2.0.0"}}
+    assert code(get(c, "/dashboard/notes", T1)) == "forbidden"
+
+
+def test_dashboard_notes_no_fixed_release_is_null(c):
+    assert rel(c, "libz", "1.0.0").status_code == 201
+    scan(c, "d1", [("libz", "1.0.0")], day=1)
+    adv(c, "A1", "libz", None, day=2)
+    assert get(c, "/dashboard/notes", O).json()["closing"] == {"d1/A1": None}
+
+
+def test_dashboard_page_plain_error_words_and_phone_order(c):
+    page = get(c, "/dashboard", O).text
+    assert "the service did not answer." in page
+    assert '"trend" "filt" "urg" "list"' in page
+    assert "amended day " in page and " withdrawn (fleet)" in page and "Move " in page
