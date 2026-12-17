@@ -4,3 +4,6 @@
 - Open findings: none.
 - Ports 18400-18499; containers named auditor-*; --cpus 2 --memory 3g.
 - When revision arrives: fresh clone, build, check obligations vs own model (python oracle in audit/tools/), full-size run, restart/kill -9, write verdict audit/verdicts/stage-1-<hash>.md.
+
+## Stage 1 verdict state
+fedf8af judged: REJECT (only finding: Bearer leniency vs R16, api.py:10). Notes N1-N5 in verdict file. Verdict committed under audit/verdicts. If a new revision arrives: re-run edges.py (auth section), oracle.py one seed with restarts, RUN.md by hand.

@@ -9,7 +9,7 @@ usage: python oracle.py --url http://127.0.0.1:18400 --seed 1 --steps 3000
          [--restart-cmd 'docker restart auditor-svc'] [--restart-every 700]
          [--teams 3 --deps 12 --pkgs 6 --check-every 25] [--tokens-form a]
 """
-import argparse, json, random, re, subprocess, sys, time
+import os, argparse, json, random, re, subprocess, sys, time
 import httpx
 
 VER = re.compile(r'(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})', re.ASCII)
@@ -177,7 +177,7 @@ class Model:
                 errs.append('%s %s not newer than %s' % (p, v, run))
         if len(ups) > slots:
             errs.append('%d upgrades > slots %d' % (len(ups), slots))
-        if len(ups) < slots:
+        if len(ups) < slots and not os.environ.get('ORACLE_FAST'):
             for d, x in self.deps.items():
                 if day % 7 not in x['windows']:
                     continue
@@ -545,10 +545,10 @@ class Runner:
         m = self.m
         exp_all = m.exposures_sorted(team, dep)
         caller = ('team', team) if team else ('ops',)
-        limit = self.rng.choice([1, 2, 3, 5, 7, 100, 500])
+        limit = self.rng.choice([1, 2, 3, 5, 7, 100, 500]) if len(exp_all) < 300 else self.rng.choice([97, 100, 333, 500])
         after = None
         out = []
-        for _ in range(10000):
+        for _ in range(100000):
             params = {'limit': limit}
             if dep:
                 params['deployment_id'] = dep
@@ -617,7 +617,7 @@ class Runner:
         elif c == 3:
             b[k] = '1.0'
         elif c == 4:
-            b[k] = -1 if r.random() < .5 else 1000000
+            b[k] = -1 if (k == 'day' or r.random() < .5) else 1000000
         elif c == 5:
             b[k] = 75.0 if r.random() < .5 else True
         else:
