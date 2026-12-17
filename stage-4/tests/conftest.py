@@ -1,4 +1,4 @@
-"""pytest setup for stage-3/tests.
+"""pytest setup for stage-4/tests.
 
 test_api.py talks to a running service over HTTP and needs only httpx and pytest.
 test_internal.py, test_versions.py and test_rule4.py import the service's own modules (app/,
@@ -10,7 +10,7 @@ import os
 import sys
 
 _STAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_IN_IMAGE_CMD = ('docker run --rm -v "$PWD/stage-3/tests:/srv/tests" exposure-s3 '
+_IN_IMAGE_CMD = ('docker run --rm -v "$PWD/stage-4/tests:/srv/tests" exposure-s4 '
                  "python -m unittest tests.test_internal tests.test_versions tests.test_rule4")
 
 if _STAGE not in sys.path:

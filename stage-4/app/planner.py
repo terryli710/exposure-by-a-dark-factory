@@ -36,7 +36,7 @@ import numpy as np
 
 from .complete import Solver
 from .rule3 import Build, DepSearch, Exhausted
-from .state import fix_by_for
+from .timeline import fix_days
 
 LOOKAHEAD = 7
 
@@ -84,7 +84,7 @@ class _PackageView:
         for i, adv_id in enumerate(self.adv_ids):
             adv = state.advisories[adv_id]
             spans = []
-            for intro, fixed in adv.ranges:
+            for intro, fixed in (adv.ranges if adv.withdrawn_day is None else ()):
                 a = 0 if intro is None else bisect_left(self.rel, intro)
                 b = n if fixed is None else bisect_left(self.rel, fixed)
                 if a < b:
@@ -101,8 +101,9 @@ class _PackageView:
                 hi.append(b)
                 owner.append(i)
             ex = 10 if adv.exploited_day is not None and adv.exploited_day <= day else 1
-            self.per_day.append(adv.severity * ex)
-            self.new_fix_by.append(fix_by_for(day, adv.severity))
+            # a withdrawn advisory exposes nothing (stage 4)
+            self.per_day.append(adv.severity * ex if adv.withdrawn_day is None else 0)
+            self.new_fix_by.append(day + fix_days(adv.severity))
         yanked = state.yanked.get(pkg, ())
         self.unyanked = np.array([r not in yanked for r in self.rel], dtype=bool)
         self.lo = np.array(lo, dtype=np.int64)
@@ -120,15 +121,14 @@ class _PackageView:
              - np.bincount(self.hi, weights=w, minlength=self.n + 1))
         return np.cumsum(d[: self.n])
 
-    def cover(self, cur_index):
-        """For each release index: how many advisories containing cur also contain it."""
-        got = self._cover.get(cur_index)
+    def cover(self, ids):
+        """For each release index: how many of the advisories `ids` contain it."""
+        got = self._cover.get(ids)
         if got is None:
-            inside = (self.lo <= cur_index) & (cur_index < self.hi)
             has = np.zeros(len(self.adv_ids), dtype=np.float64)
-            has[self.owner[inside]] = 1.0
+            has[[self.adv_index[a] for a in ids]] = 1.0
             got = self.spread(has)
-            self._cover[cur_index] = got
+            self._cover[ids] = got
         return got
 
     def new_cost(self, horizon):
@@ -161,6 +161,9 @@ def _candidates(state, day):
             continue
         horizon = _next_gap(dep, day) + LOOKAHEAD
         for pkg, advs in state.open[dep_id].items():
+            # stage 4 "Accepted risk": rule 4 does not count an exposure accepted today
+            advs = {a: o for a, o in advs.items()
+                    if state.accepted_until(dep_id, a, day) is None}
             if not advs:
                 continue
             rel = state.releases[pkg]
@@ -171,7 +174,7 @@ def _candidates(state, day):
             view = views.get(pkg)
             if view is None:
                 view = views[pkg] = _PackageView(state, pkg, day)
-            cover = view.cover(bisect_left(rel, cur))[start:]
+            cover = view.cover(tuple(sorted(advs)))[start:]
             allowed = (cover < len(advs) - 0.5) & view.unyanked[start:]
             if not allowed.any():
                 continue
@@ -181,7 +184,7 @@ def _candidates(state, day):
             before = 0
             for adv_id, opened in advs.items():
                 i = view.adv_index[adv_id]
-                fix_by = fix_by_for(opened, state.advisories[adv_id].severity)
+                fix_by = opened + fix_days(state.advisories[adv_id].severity)
                 h = horizon_weight(view.per_day[i], day, horizon, fix_by)
                 before += h
                 delta[i] = h - new_w[i]

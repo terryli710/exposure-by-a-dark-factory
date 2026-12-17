@@ -10,14 +10,15 @@ import hmac
 import json
 import os
 
-EXPORT_FORMAT = "exposure-export-3"
-_SECRET = b"exposure-s3-log"
-# Documents exported by the stage-1 and stage-2 services (accepted folders stage-1/ and
-# stage-2/): same layout, each with its own format name and digest key. On import their
-# request lines are marked LEGACY with the stage that answered them (1 or 2), unless a
-# stage-2 document already marks a line as answered by stage 1.
+EXPORT_FORMAT = "exposure-export-4"
+_SECRET = b"exposure-s4-log"
+# Documents exported by the stage-1, 2 and 3 services (accepted folders stage-1/ to
+# stage-3/): same layout, each with its own format name and digest key. On import their
+# request lines are marked LEGACY with the stage that answered them (1, 2 or 3), unless
+# the document already marks a line as answered by an earlier stage.
 EARLIER_FORMATS = {"exposure-export-1": (b"exposure-s1-log", 1),
-                   "exposure-export-2": (b"exposure-s2-log", 2)}
+                   "exposure-export-2": (b"exposure-s2-log", 2),
+                   "exposure-export-3": (b"exposure-s3-log", 3)}
 LEGACY = "l"
 
 
@@ -117,9 +118,9 @@ def _digest_ok(lines, secret, digest):
 
 
 def verify_export(doc):
-    """Return (log lines, from an earlier stage) of a document this service or the
-    stage-1 or stage-2 service exported, else None. Request lines of earlier
-    stages come back marked LEGACY with the stage that answered them."""
+    """Return (log lines, stage level) of a document this service (level 0) or the
+    stage-1, 2 or 3 service exported, else None. Request lines of earlier stages come
+    back marked LEGACY with the stage that answered them."""
     if not isinstance(doc, dict) or set(doc) != {"format", "digest", "lines"}:
         return None
     fmt, digest, lines = doc["format"], doc["digest"], doc["lines"]
@@ -128,7 +129,7 @@ def verify_export(doc):
     if not isinstance(lines, list) or not lines:
         return None
     if fmt == EXPORT_FORMAT:
-        return (lines, False) if _digest_ok(lines, _SECRET, digest) else None
+        return (lines, 0) if _digest_ok(lines, _SECRET, digest) else None
     if fmt not in EARLIER_FORMATS:
         return None
     secret, level = EARLIER_FORMATS[fmt]
@@ -141,4 +142,4 @@ def verify_export(doc):
             return None
         entry[LEGACY] = entry.get(LEGACY, level)
         out.append(dumps(entry))
-    return out, True
+    return out, level

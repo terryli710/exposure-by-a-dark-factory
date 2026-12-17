@@ -20,13 +20,37 @@ OPS = {
     "tokens": (bodies.tokens, lambda st, c, pid, a, rec: st.give_token(a)),
     "release": (bodies.release, lambda st, c, pid, a, rec: st.add_release(a)),
     "advisory": (bodies.advisory, lambda st, c, pid, a, rec: st.add_advisory(a)),
-    "exploited": (bodies.day_only, lambda st, c, pid, a, rec: st.flag_exploited(pid, a)),
+    "exploited": (bodies.flag, lambda st, c, pid, a, rec: st.flag_exploited(pid, a)),
+    "amend": (bodies.amendment, lambda st, c, pid, a, rec: st.amend(pid, a)),
+    "withdraw": (bodies.day_only, lambda st, c, pid, a, rec: st.withdraw(pid, a)),
+    "accept": (bodies.acceptance, lambda st, c, pid, a, rec: st.accept(c, a)),
     "scan": (bodies.scan, lambda st, c, pid, a, rec: st.scan(pid, a)),
     "change": (bodies.change, lambda st, c, pid, a, rec: st.change(pid, a)),
     "plan": (bodies.plan, lambda st, c, pid, a, rec: st.add_plan(a, rec, planner.plan)),
     "yank": (bodies.yank, lambda st, c, pid, a, rec: st.yank(a)),
     "freeze": (bodies.freeze, lambda st, c, pid, a, rec: st.freeze(c, a)),
 }
+
+# operations whose path names an advisory (checked before the body, ruling S13)
+ADVISORY_PATH = ("exploited", "amend", "withdraw", "get_advisory")
+LATE_SCAN_DAYS = 14     # stage 4 "Late scans"
+
+
+def parse(st, op, pid, body):
+    """The validated arguments of a request body (raises validate.Invalid). An
+    amendment's ranges are read in its advisory's ecosystem (the path was checked)."""
+    if op == "amend":
+        return bodies.amendment(body, st.advisories[pid].package[0])
+    return OPS[op][0](body)
+
+
+def stale(st, op, day, legacy=0):
+    """§3, with stage 4's late scans: a scan may be up to 14 days lower than the highest
+    accepted day, but never below the highest day of an imported document. A request an
+    earlier stage's service answered is replayed under §3 as that service applied it."""
+    if op == "scan" and not legacy:
+        return day < max(st.max_day - LATE_SCAN_DAYS, st.scan_floor)
+    return day < st.max_day
 
 
 def error(code, message=None):
@@ -35,7 +59,10 @@ def error(code, message=None):
 
 # Keys a response of an earlier stage's service did not have, by LEGACY level:
 # 1 = stage-1 (no ecosystems, no requirements), 2 = stage-2 (no requirements).
-_NEWER_KEYS = {1: ("ecosystem", "requires"), 2: ("requires",)}
+# 3 = stage-3 (no amendments or withdrawals).
+_NEWER_KEYS = {1: ("ecosystem", "requires", "amended_day", "withdrawn_day"),
+               2: ("requires", "amended_day", "withdrawn_day"),
+               3: ("amended_day", "withdrawn_day")}
 
 
 def old_shape(value, drop):
@@ -65,7 +92,7 @@ def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, l
             replay=False, canon=None):
     """Return (status, response text, log entry or None).
 
-    legacy: 1 or 2 when the request was completed by the stage-1 or stage-2 service
+    legacy: 1, 2 or 3 when the request was completed by the stage-1, 2 or 3 service
     (imported export), so its remembered response is kept as that service wrote it
     (stage 2 and stage 3 "Upgrades"); 0 otherwise. replay: nobody waits for the
     answer, so a scan's answer is not encoded (it is encoded if its key comes again).
@@ -78,15 +105,19 @@ def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, l
         if seen[0] == method and seen[1] == path and seen[2] == canon:
             return seen[3], render(seen[4]), None
         return 409, json.dumps(error("idempotency_key_reuse")), None
-    if args["day"] < st.max_day:
-        status, resp = 409, error("stale_time", "day is lower than the highest accepted day")
+    if stale(st, op, args["day"], legacy):
+        status, resp = 409, error("stale_time", "day is too far below the highest accepted day"
+                                  if op == "scan" and not legacy else
+                                  "day is lower than the highest accepted day")
     else:
+        st.seq += 1     # its moment: (day, seq)
         try:
             status, resp = OPS[op][1](st, caller, pid, args, recorded)
         except Refusal as r:
             status, resp = r.status, error(r.code, r.message)
-        if status in (200, 201) and args["day"] > st.max_day:
-            st.max_day = args["day"]
+        if status in (200, 201):
+            st.accepted(args["day"])
+            st.writes += 1
     if op == "plan" and status == 201:
         upgrades = resp["plan"]["upgrades"]
     if isinstance(resp, Reply):
@@ -107,10 +138,10 @@ def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, l
 def rebuild(lines):
     """Replay a log (list of JSON lines) into a fresh State."""
     head = json.loads(lines[0])
-    st = State(head["base"], head.get("floor", 0))
+    st = State(head["base"], head.get("floor", 0), head.get("scan_floor", 0))
     for line in lines[1:]:
         e = json.loads(line)
-        args = OPS[e["o"]][0](e["b"])
+        args = parse(st, e["o"], e["i"], e["b"])
         h = e.get("h")    # lines of stage-3 logs carry the digest; older ones do not
         execute(st, e["c"], e["m"], e["p"], e["k"], e["b"], e["o"], e["i"], args, e.get("r"),
                 e.get(LEGACY, 0), replay=True, canon=None if h is None else bytes.fromhex(h))
@@ -165,17 +196,20 @@ class Service:
         verified = verify_export(doc)
         if verified is None:
             return False
-        lines, earlier_stage = verified
+        lines, level = verified
         try:
             st = rebuild(lines)
         except Exception:
             return False
-        if earlier_stage:
-            # stage 3 "Upgrades": no history came with the document, so `as_of` must be
-            # at least the highest day it records (ruling P6, stage-1 documents alike).
-            st.floor = st.max_day
+        if level:
             head = json.loads(lines[0])
-            head["floor"] = st.floor
+            if level < 3:
+                # stage 3 "Upgrades": no history came with the document, so `as_of` must
+                # be at least the highest day it records (ruling P6, stage-1 documents alike).
+                st.floor = head["floor"] = st.max_day
+            # stage 4 "Upgrades": no scan before the document's highest day, and `known`
+            # at least that day (ruling S5: the same for stage-1 and stage-2 documents).
+            st.scan_floor = head["scan_floor"] = st.max_day
             lines = [dumps(head)] + lines[1:]
         self.log.replace(lines)
         self.state = st

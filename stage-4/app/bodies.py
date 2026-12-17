@@ -187,3 +187,38 @@ def change(body):
 def plan(body):
     v.obj(body, ("day", "slots"))
     return {"day": v.day(body["day"]), "slots": v.integer(body["slots"], 0, 1000, "slots")}
+
+
+def flag(body):
+    """Stage 4 "Exploits found late": `day` and an optional `since` from 0 to `day`."""
+    v.obj(body, ("day",), ("since",))
+    day = v.day(body["day"])
+    out = {"day": day}
+    if "since" in body:
+        out["since"] = v.integer(body["since"], 0, day, "since")
+    return out
+
+
+def amendment(body, eco):
+    """Stage 4 "Amendments and withdrawals": `day` and at least one of `ranges` and
+    `severity`, each as in §7 (ranges in the advisory's ecosystem)."""
+    v.obj(body, ("day",), ("ranges", "severity"))
+    out = {"day": v.day(body["day"])}
+    if "ranges" not in body and "severity" not in body:
+        raise v.Invalid("an amendment carries ranges, severity or both")
+    if "ranges" in body:
+        out["ranges"] = v.ranges(eco, body["ranges"])
+        out["raw_ranges"] = body["ranges"]
+    if "severity" in body:
+        out["severity"] = v.integer(body["severity"], 0, 100, "severity")
+    return out
+
+
+def acceptance(body):
+    """Stage 4 "Accepted risk": until is a day, at least `day`."""
+    v.obj(body, ("deployment_id", "advisory_id", "until", "day"))
+    day = v.day(body["day"])
+    return {"deployment_id": v.ident(body["deployment_id"], "deployment_id"),
+            "advisory_id": v.ident(body["advisory_id"], "advisory_id"),
+            "until": v.integer(body["until"], day, None, "until"),
+            "day": day}

@@ -325,6 +325,7 @@ def test_stage2_import_replays_old_responses(c):
     ex = get(c, "/exposures", "tok-ops").json()
     for e in ex["exposures"]:
         assert e.pop("via") == [e["package"]]
+        assert e.pop("accepted_until") is None     # stage 4 "Accepted risk"
     assert ex == answers["reads"]["/exposures"]
     assert get(c, "/summary", "tok-ops").json() == answers["reads"]["/summary"]
     for d in ("d1", "d2"):

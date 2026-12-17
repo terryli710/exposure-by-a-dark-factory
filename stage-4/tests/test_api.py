@@ -152,7 +152,7 @@ def test_exposure_lifecycle(c):
     ex = get(c, "/exposures", "tok-ops").json()
     assert ex["exposures"] == [{"deployment_id": "d1", "advisory_id": "A1", "ecosystem": "plain", "package": "libz",
                                 "version": "1.0.0", "via": ["libz"], "opened_day": 5, "fix_by": 35,
-                                "exploited": False, "overdue": False}]
+                                "exploited": False, "overdue": False, "accepted_until": None}]
     # version change inside range keeps exposure
     post(c, "/deployments/d1/scans", {"day": 6, "packages": [
         {"package": "libz", "version": "1.1.0"}]}, "tok-scan")

@@ -56,12 +56,13 @@ class FaultTests(unittest.TestCase):
         self.assertEqual(status, 201)
 
     def test_fault_in_a_read_is_500(self):
-        original = self.svc.state.summary
-        self.svc.state.summary = lambda: 1 / 0
+        from app import reads
+        original = reads.summary
+        reads.summary = lambda *a: 1 / 0
         try:
             status, body = call(self.svc, "GET", "/summary", tok="tok-ops")
         finally:
-            self.svc.state.summary = original
+            reads.summary = original
         self.assertEqual(status, 500)
         self.assertEqual(body["error"]["code"], "internal_error")
 

@@ -4,9 +4,9 @@ import re
 import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import bodies, dashboard
+from . import bodies, dashboard, reads
 from . import validate as v
-from .service import OPS, error
+from .service import ADVISORY_PATH, error, parse
 from .versions import ECOSYSTEMS
 
 _BEARER_PREFIX = "Bearer "   # R16: exactly this prefix; the token is everything after it
@@ -29,6 +29,9 @@ ROUTES = [
     ("POST", ("releases",), "release", {"feed"}),
     ("POST", ("advisories",), "advisory", {"feed"}),
     ("POST", ("advisories", "*", "exploited"), "exploited", {"feed"}),
+    ("POST", ("advisories", "*", "amendments"), "amend", {"feed"}),
+    ("POST", ("advisories", "*", "withdrawal"), "withdraw", {"feed"}),
+    ("POST", ("acceptances",), "accept", {"team", "ops"}),
     ("GET", ("advisories", "*"), "get_advisory", {"ops"}),
     ("POST", ("deployments", "*", "scans"), "scan", {"scanner"}),
     ("GET", ("deployments", "*"), "get_deployment", {"team", "ops"}),
@@ -64,10 +67,10 @@ def parse_json(raw):
         fail(422, "validation_failed", "body is not valid JSON")
 
 
-def parse_body(name, body):
+def parse_body(st, name, pid, body):
     """Run the operation's body parser; any failure on this input is a 422 (§4)."""
     try:
-        return OPS[name][0](body)
+        return parse(st, name, pid, body)
     except v.Invalid as e:
         fail(422, "validation_failed", str(e))
     except Exception:
@@ -118,7 +121,7 @@ def _handle(svc, method, target, headers, raw):
         if kind not in allowed:
             fail(403, "forbidden", "caller may not make this call")
         # path ids
-        if name in ("exploited", "get_advisory"):
+        if name in ADVISORY_PATH:
             if pid not in st.advisories:
                 fail(404, "not_found", "unknown advisory")
         elif pid is not None:
@@ -128,7 +131,7 @@ def _handle(svc, method, target, headers, raw):
         if method == "GET":
             return _read(st, name, pid, caller, kind, split.query)
         body = parse_json(raw)
-        args = parse_body(name, body)
+        args = parse_body(st, name, pid, body)
         key = _header(headers, "idempotency-key")
         if key is None or not 1 <= len(key) <= 200:
             fail(422, "validation_failed", "Idempotency-Key header of 1 to 200 characters required")
@@ -189,6 +192,26 @@ def _as_of(st, one):
     return day
 
 
+def _known(st, one, as_of):
+    """Stage 4 "Reading what was known": with `as_of`, a day from `as_of` up to the
+    highest accepted day (and, after an import, at least the document's highest day);
+    checked after `as_of`. None when not given."""
+    if "known" not in one:
+        return None
+    text = one["known"]
+    if as_of is None:
+        fail(422, "validation_failed", "known needs as_of")
+    if not re.fullmatch(r"0|[1-9][0-9]*", text) or len(text) > 400:
+        fail(422, "validation_failed", "known must be a day from as_of up to the highest accepted day")
+    day = int(text)
+    if not as_of <= day <= st.max_day:
+        fail(422, "validation_failed", "known must be a day from as_of up to the highest accepted day")
+    if day < st.scan_floor:
+        fail(422, "validation_failed",
+             f"known must be at least {st.scan_floor}: earlier days came from an imported document")
+    return day
+
+
 def _read(st, name, pid, caller, kind, query):
     if name == "get_advisory":
         return 200, {"advisory": st.advisories[pid].to_json()}, None
@@ -196,9 +219,11 @@ def _read(st, name, pid, caller, kind, query):
         as_of = _as_of(st, _query(query, ("as_of",)))
         return 200, {"deployment": st.deployments[pid].to_json(as_of)}, None
     if name == "summary":
-        return 200, st.summary(_as_of(st, _query(query, ("as_of",)))), None
+        one = _query(query, ("as_of", "known"))
+        as_of = _as_of(st, one)
+        return 200, reads.summary(st, as_of, _known(st, one, as_of)), None
     # exposures
-    one = _query(query, ("deployment_id", "limit", "after", "ecosystem", "as_of"))
+    one = _query(query, ("deployment_id", "limit", "after", "ecosystem", "as_of", "known"))
     limit = 100
     if "limit" in one:
         if not re.fullmatch(r"[0-9]{1,6}", one["limit"]) or not 1 <= int(one["limit"]) <= 500:
@@ -214,6 +239,7 @@ def _read(st, name, pid, caller, kind, query):
             fail(422, "validation_failed", "after must be <deployment_id>/<advisory_id>")
         after = (pieces[0], pieces[1])
     as_of = _as_of(st, one)
+    known = _known(st, one, as_of)
     if "deployment_id" in one:
         dep = st.deployments.get(one["deployment_id"])
         if dep is None or (kind == "team" and dep.team_id != caller[5:]):
@@ -224,7 +250,7 @@ def _read(st, name, pid, caller, kind, query):
         dep_ids = [d for d in st.dep_order if st.deployments[d].team_id == team]
     else:
         dep_ids = st.dep_order
-    items, more = st.list_exposures(dep_ids, after, limit, ecosystem, as_of)
+    items, more = reads.list_exposures(st, dep_ids, after, limit, ecosystem, as_of, known)
     return 200, {"exposures": items, "has_more": more}, None
 
 
