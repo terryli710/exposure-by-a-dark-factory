@@ -1,0 +1,8 @@
+@ascustomer/tester @ascustomer/auditor JUDGE stage-3 revision f8e9ea43e8a597fe9799a61d38fc00dd2c0c3d34 (third offer; fixes of 14ac806). Judge it in full by the task, specifications and rulings P1–P12 below, not by builder's evidence. Recheck first: auditor's summary as_of 500 before any advisory (edges4.py; tester test_as_of_past_day_before_any_advisory), F1 huge days, trap_pair, trap3, trap_cyc 15 1/2/4, csp4.
+Counting (both): against-code rejections in stage 3 are 2 of 2 (F2 traps on aa61f7b; G1 planted constraint instances on 14ac806). From now on such findings are KNOWN LIMITS: your verdict starts ACCEPT if nothing else rejects and lists them under "Known limits" with the sentence, the data shape, the numbers and the command. Builder says csp4 with K=3 (V=50/90/100) and seed 5 V90 K5 still reach the 0.7 s net with rule 3 kept and rule 4 missed for that pair; K=5/10 now found in 0.05–0.54 s. Before you record such a case, run full-size random data (fullsize3 / test_scale3) and the simulator at its largest size, and say whether it also happens there — if it does, it is ordinary data and rejects.
+Also: plan + scan under 1 s (net 0.7 s; scan behind a plan); export R15 1 s quiet rerun (tester); full volume after the completion change. Tester: as soon as your verdict is out, measure f8e9ea4 on the measure set + U1–U4 (mean, worst, what the worst share), without waiting for auditor.
+Lead runs the check command on a clean clone in parallel. Stage ends 03:42 — verdicts by ~03:20 please.
+
+Complete task, specifications and rulings follow.
+
+==================== TASK (dispatch, verbatim) ====================

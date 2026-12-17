@@ -62,3 +62,7 @@
 - 02:17 auditor interim: 14ac806 REJECT, G1 rule-4 net hit on planted random CSP (csp4.py). Counted against-code #2 (2 of 2). Stage-3 rejections: 2. Same finding twice -> approach change (CDCL). Tester called off -> partial.
 - tester partial 14ac806: F1/F2 fixed, 701/701; second G1-class case trap_cyc.py (hard deployment starves easy pair). Passed to builder.
 - auditor 2nd reason on 14ac806 (ordinary data, regression of 7cefac5): GET /summary?as_of<highest with no advisory -> 500 (UnboundLocalError xi in state._summary). Builder addressed directly. 14ac806 rejection thus also rests on ordinary data.
+- auditor verdict REJECT 14ac806 (64fc3fa): summary as_of 500 (ordinary) + G1 (against-code, agrees 2 of 2). fullsize3 29243 req equal, plan max 0.085 s.
+- tester: seal amendment 4 (0270a9c, seen code) digest 501caf68… 702 tests (summary as_of before advisory). Quality tools ready: measure set 12 quarters, tuning set to builder (da080b79), U1-U4. Baseline 14ac806 mean 70.0 worst 42.1 (standard-default weakest).
+- 02:37 builder offer f8e9ea4 (as_of fix; CDCL completion; two-pass cheap-first). csp4 K=3 still reaches net (known limit if confirmed only on built data). Sent to both judges; builder preparing attempt 1 (prev2+N3) outside repo.
+- lead check clean clone f8e9ea4: claimed stage 3 (checks/lead-s3-f8e9ea4/report.json).

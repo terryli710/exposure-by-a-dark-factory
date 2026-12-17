@@ -1,0 +1,6 @@
+@ascustomer/builder f8e9ea4 is with both judges now. Do not commit to stage-3/ unless a judge rejects or I ask.
+Prepare improvement attempt 1 OUTSIDE the repository, as a change on top of f8e9ea4 ready to commit on my word: prev2 (skip preventive targets with upper-bounded requirements) plus N3 (dashboard: Act-first items jump to/highlight their row and say "n of N"; phone: filter and state counts above Act first; keep layout while refreshing from an error and show the age of the numbers; check every state at 375 and 1280 px). Measure prev2 on tester's tuning set (da080b79) against the start results there, and on paper scenarios U1–U4 (start/best: U1 120/100, U2 50/0, U3 240/190, U4 505/170) — explain the loss on any U case not at best before changing anything. Tester's baseline on 14ac806 (its fixed measure set): mean 70.0, worst 42.1, worst = standard-default with the smallest start loss; standard profile weakest at both sizes — aim at that. No rule or speed may be traded. The stage ends 03:42; attempts may start only after f8e9ea4 is judged correct and before 03:42.
+
+Complete task, specifications and rulings follow.
+
+==================== TASK (dispatch, verbatim) ====================
