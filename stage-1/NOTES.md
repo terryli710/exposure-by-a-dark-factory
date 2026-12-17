@@ -1,10 +1,9 @@
 # builder notes — stage 1
 
-State: fedf8af REJECTED (rejection 1 of stage 1: F1, R16 Bearer). Fix revision = commit
-"stage-1 fix: R16 exact Bearer ...", attempt-1 planner as a separate commit on top; the top
-hash is offered to lead. If attempt 1 is not the new best, revert the planner in a new commit.
-Waiting for: verdicts on the top hash. At most one more improvement attempt in stage 1
-(tuning pack from tester comes with it).
+State: fedf8af REJECTED (rejection 1). c33493f fix, 9158280 attempt 1 (auditor ACCEPT;
+tester mean 46.9 vs 40.7). Attempt 2 (last of stage 1) = preventive upgrades in spare
+slots, committed on top with the .pyc finally untracked (c33493f had not removed it: the
+`git commit -- <path>` took the file pytest had re-created). Waiting for: verdicts.
 
 ## Fix request on fedf8af (lead fbb7807c + 3f2ce41e) and what was done
 - F1 (R16): app/api.py `_caller` accepts only `auth.startswith("Bearer ")`, token = the rest,
@@ -22,6 +21,8 @@ Waiting for: verdicts on the top hash. At most one more improvement attempt in s
   Regression: tests/test_api.py::test_summary_follows_writes.
 
 ## What was run (container builder-s1, --cpus 2 --memory 3g, port 18200)
+- attempt 2: pytest 14 passed, test_internal OK; tuning pack small/sparse_long identical
+  to the scratch run (25.8 / 42.5 / 31.6 / 18.9), audit None; scenarios as attempt 1.
 - attempt-1 top revision: pytest 13 passed, test_internal OK; world_1 seed 1 loss 37,353,827,
   seed 4 33,898,750, audit None (identical to the scratch copy).
 - fix revision: pytest tests/test_api.py 13 passed; tests.test_internal 3 OK (in image);

@@ -65,3 +65,33 @@ exploited ≈ 4.3M). Version choice costs nothing. Not done: a full-hindsight bo
   neutral on held-out seeds, so it is left out.
 Held out, per seed (this / §14): 33.90/65.83, 27.04/69.92, 24.71/60.18, 37.70/80.30,
 30.92/59.82, 26.58/67.80 — ratio 0.40-0.52, never worse than §14 or than fedf8af.
+
+## Improvement attempt 2: preventive upgrades in spare slots
+Tester's tuning pack (14 quarters disjoint from the measurement set, start_loss = exact §14;
+paper scenarios S1-S7). On the slot-rich kinds (small, sparse_long) attempt 1's loss is
+85-95 % "window" (an exposure opened while its deployment's windows are closed waits for
+the next one) and "nofix"; slots are spare on most days, so ranking and version choice
+cannot reduce it once the exposure is open. The only lever is prevention: with spare slots,
+move packages of deployments in window to the newest release that no advisory holds, so an
+advisory published later finds them outside its ranges. Ranked by criticality ×
+(advisories known on the package + 1) × days to the next window. Added only after every
+candidate (rule 4 untouched); each is a newer released version of a package the
+deployment runs, one per pair, within `slots` (rule 3).
+
+Score = held.quarter_score (100 × (1 − loss/start_loss)), tester's tuning set:
+| quarter | attempt 1 | attempt 2 |
+|---|---|---|
+| small 63097361 | 23.0 | 25.8 |
+| small 298382038 | 26.1 | 42.5 |
+| sparse_long 128574189 | 27.5 | 31.6 |
+| sparse_long 269812892 | 13.1 | 18.9 |
+| default 936262639 / 876757399 / 356385415 | 58.2 / 60.4 / 52.4 | 58.3 / 61.3 / 52.4 |
+| dense_short 695739880 / 110523188 | 42.7 / 39.7 | 42.8 / 39.8 |
+| largest 735888844 / 918527748 / 516764533 | 56.4 / 61.8 / 55.4 | 56.4 / 61.7 / 55.4 |
+| long_default 409278060 / 738110873 | 64.7 / 63.6 | 64.8 / 64.1 |
+Paper scenarios unchanged: S1 0, S2 90, S3 55, S5 50, S7 60 (all best), S4 4500 (best 4430:
+the horizon gap+7 makes the severity-90 exposure urgent one day before its last day).
+Also tried: rank by criticality × releases behind; rank without the gap factor (25.7 / 42.4
+/ 31.1 / 18.6 on the slot-rich four); a capacity-aware horizon (expected wait from the
+slots of past plans per weekday) gained 1.2 % on seeds 1-3 but was not carried forward
+in time to verify on held-out quarters.

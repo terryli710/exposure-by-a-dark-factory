@@ -289,3 +289,31 @@ def test_export_import(c):
     assert get(c, "/summary", "tok-ops").json()["day"] == 3
     r = post(c, "/releases", {"package": "x", "version": "1.0.0", "day": 3}, "tok-feed", key="kk")
     assert r.status_code == 201
+
+
+def test_spare_slots_go_to_preventive_upgrades(c):
+    """Closing upgrades come first; spare slots move packages in window to the newest
+    release no advisory holds; nothing for deployments out of window."""
+    setup_libz(c)
+    for v in ("1.0.0", "1.1.0"):
+        assert post(c, "/releases", {"package": "libq", "version": v, "day": 0},
+                    "tok-feed").status_code == 201
+    adv = {"advisory_id": "A1", "package": "libz", "severity": 75, "likelihood": 10, "day": 0,
+           "ranges": [{"introduced": "1.0.0", "fixed": "1.2.0"}]}
+    assert post(c, "/advisories", adv, "tok-feed").status_code == 201
+    both = {"day": 0, "packages": [{"package": "libz", "version": "1.0.0"},
+                                   {"package": "libq", "version": "1.0.0"}]}
+    for d in ("d1", "d3"):
+        assert post(c, f"/deployments/{d}/scans", both, "tok-scan").status_code == 200
+    one = post(c, "/plans", {"day": 0, "slots": 1}, "tok-ops").json()["plan"]["upgrades"]
+    assert one == [{"deployment_id": "d1", "package": "libz", "version": "2.0.0"}]
+    c.post("/_test/reset", json=RESET)
+    setup_libz(c)
+    for v in ("1.0.0", "1.1.0"):
+        post(c, "/releases", {"package": "libq", "version": v, "day": 0}, "tok-feed")
+    post(c, "/advisories", adv, "tok-feed")
+    for d in ("d1", "d3"):
+        post(c, f"/deployments/{d}/scans", both, "tok-scan")
+    ups = post(c, "/plans", {"day": 0, "slots": 5}, "tok-ops").json()["plan"]["upgrades"]
+    assert {(u["deployment_id"], u["package"], u["version"]) for u in ups} == {
+        ("d1", "libz", "2.0.0"), ("d1", "libq", "1.1.0")}

@@ -12,6 +12,12 @@ over those days (exposures it closes, minus exposures the new version opens,
 with the 5x factor on days past a fix-by day). The version is the allowed one
 with the least weight left over the horizon (ties: newest); pairs are ranked by
 weight removed. See DECISIONS.md for how the horizon was chosen.
+
+When every candidate fits and slots are left over, the spare slots move packages
+of deployments in window to the newest release that no advisory holds
+(prevention: an advisory published later cannot open an exposure that waits for
+the deployment's next window). These come after all candidates, so they never
+displace an upgrade that closes an exposure (rule 4), and they obey rule 3.
 """
 from bisect import bisect_left, bisect_right
 
@@ -153,5 +159,32 @@ def plan(state, day, slots):
             candidates.append((-benefit, dep_id, pkg, rel[start + idx]))
     candidates.sort(key=lambda c: (c[0], c[1], c[2]))
     chosen = candidates[:slots]
+    spare = slots - len(chosen)
+    if spare > 0:
+        chosen += _preventive(state, day, {(c[1], c[2]) for c in chosen}, spare)
     chosen.sort(key=lambda c: (c[1], c[2]))
     return [{"deployment_id": d, "package": p, "version": vstr(v)} for _, d, p, v in chosen]
+
+
+def _preventive(state, day, taken, spare):
+    """Up to `spare` upgrades, for (deployment in window, package it runs) pairs not in
+    `taken`, to the package's newest release when it is newer than the one run and no
+    advisory holds it. Ranked by criticality x (advisories known on the package + 1) x
+    days to the deployment's next window; ties by deployment_id, package."""
+    weekday = day % 7
+    out = []
+    for dep_id in state.dep_order:
+        dep = state.deployments[dep_id]
+        if weekday not in dep.windows:
+            continue
+        gap = _next_gap(dep.windows, day)
+        for pkg, cur in dep.packages.items():
+            if (dep_id, pkg) in taken:
+                continue
+            rel = state.releases.get(pkg)
+            if not rel or rel[-1] <= cur or state.advisories_holding(pkg, rel[-1]):
+                continue
+            score = dep.criticality * (len(state.adv_by_pkg.get(pkg, ())) + 1) * gap
+            out.append((-score, dep_id, pkg, rel[-1]))
+    out.sort(key=lambda c: (c[0], c[1], c[2]))
+    return out[:spare]
