@@ -22,6 +22,8 @@ Waiting for: verdicts on the top hash. At most one more improvement attempt in s
   Regression: tests/test_api.py::test_summary_follows_writes.
 
 ## What was run (container builder-s1, --cpus 2 --memory 3g, port 18200)
+- attempt-1 top revision: pytest 13 passed, test_internal OK; world_1 seed 1 loss 37,353,827,
+  seed 4 33,898,750, audit None (identical to the scratch copy).
 - fix revision: pytest tests/test_api.py 13 passed; tests.test_internal 3 OK (in image);
   R16 reproduction from the fix request → 401 for all four variants, 200 for exact;
   kill_restart.py answered 2341, bad 0.

@@ -4,15 +4,23 @@ Candidates are (deployment, package) pairs where the deployment's windows includ
 the plan's day and some released version newer than the one it runs lies outside
 every range of at least one open exposure on that pair (closes it). Every such
 pair is a candidate, so the plan is short of `slots` only when none is left
-(rule 4). For each pair the version is the allowed one with the least weight left
-over the horizon until the deployment's next window; pairs are ranked by the
-weight removed over that horizon (exposures closed minus exposures opened).
+(rule 4).
+
+Each pair is valued over a horizon of D = gap + LOOKAHEAD days, where gap is the
+number of days to the deployment's next window: the weight an upgrade removes
+over those days (exposures it closes, minus exposures the new version opens,
+with the 5x factor on days past a fix-by day). The version is the allowed one
+with the least weight left over the horizon (ties: newest); pairs are ranked by
+weight removed. See DECISIONS.md for how the horizon was chosen.
 """
 from bisect import bisect_left, bisect_right
 
 import numpy as np
 
+from .state import fix_by_for
 from .validate import vstr
+
+LOOKAHEAD = 7
 
 
 def _next_gap(windows, day):
@@ -23,17 +31,26 @@ def _next_gap(windows, day):
     return 7
 
 
+def horizon_weight(per_day, day, horizon, fix_by):
+    """Sum over the days day..day+horizon-1 of per_day x (5 if the day > fix_by else 1)."""
+    last = day + horizon - 1
+    late = max(0, min(horizon, last - fix_by))
+    return per_day * (horizon + 4 * late)
+
+
 class _PackageView:
     """Release index intervals of every advisory of one package, for one plan."""
 
     def __init__(self, state, pkg, day):
+        self.day = day
         self.rel = state.releases[pkg]
         n = len(self.rel)
         self.n = n
         self.adv_ids = list(state.adv_by_pkg.get(pkg, ()))
         self.adv_index = {a: i for i, a in enumerate(self.adv_ids)}
         lo, hi, owner = [], [], []
-        per_day = []
+        self.per_day = []      # severity x exploited factor, per advisory (criticality 1)
+        self.new_fix_by = []   # fix-by day of an exposure opened today
         for i, adv_id in enumerate(self.adv_ids):
             adv = state.advisories[adv_id]
             spans = []
@@ -46,8 +63,7 @@ class _PackageView:
             merged = []
             for a, b in spans:
                 if merged and a <= merged[-1][1]:
-                    if b > merged[-1][1]:
-                        merged[-1][1] = b
+                    merged[-1][1] = max(merged[-1][1], b)
                 else:
                     merged.append([a, b])
             for a, b in merged:
@@ -55,13 +71,13 @@ class _PackageView:
                 hi.append(b)
                 owner.append(i)
             ex = 10 if adv.exploited_day is not None and adv.exploited_day <= day else 1
-            per_day.append(adv.severity * ex)
+            self.per_day.append(adv.severity * ex)
+            self.new_fix_by.append(fix_by_for(day, adv.severity))
         self.lo = np.array(lo, dtype=np.int64)
         self.hi = np.array(hi, dtype=np.int64)
         self.owner = np.array(owner, dtype=np.int64)
-        self.per_day = np.array(per_day, dtype=np.float64)
-        self.base = self.spread(self.per_day)   # per-day weight of each version (crit 1)
         self._cover = {}
+        self._new = {}
 
     def spread(self, adv_weights):
         """Sum of adv_weights of the advisories containing each release index."""
@@ -83,6 +99,16 @@ class _PackageView:
             self._cover[cur_index] = got
         return got
 
+    def new_cost(self, horizon):
+        """(per-advisory weight as a new exposure, its spread over releases) for a horizon."""
+        got = self._new.get(horizon)
+        if got is None:
+            w = np.array([horizon_weight(m, self.day, horizon, f)
+                          for m, f in zip(self.per_day, self.new_fix_by)], dtype=np.float64)
+            got = (w, self.spread(w))
+            self._new[horizon] = got
+        return got
+
 
 def plan(state, day, slots):
     if slots == 0:
@@ -94,8 +120,7 @@ def plan(state, day, slots):
         dep = state.deployments[dep_id]
         if weekday not in dep.windows:
             continue
-        gap = _next_gap(dep.windows, day)
-        last = day + gap - 1
+        horizon = _next_gap(dep.windows, day) + LOOKAHEAD
         for pkg, advs in state.open[dep_id].items():
             if not advs:
                 continue
@@ -107,29 +132,23 @@ def plan(state, day, slots):
             view = views.get(pkg)
             if view is None:
                 view = views[pkg] = _PackageView(state, pkg, day)
-            cur_index = bisect_left(rel, cur)
-            cover = view.cover(cur_index)[start:]
+            cover = view.cover(bisect_left(rel, cur))[start:]
             allowed = cover < len(advs) - 0.5
             if not allowed.any():
                 continue
-            cost = view.base[start:] * gap
+            new_w, new_spread = view.new_cost(horizon)
+            # open exposures keep their own fix-by day when the new version still holds them
+            delta = np.zeros(len(view.adv_ids), dtype=np.float64)
             before = 0
-            extra = None
             for adv_id, exp in advs.items():
                 i = view.adv_index[adv_id]
-                m = int(view.per_day[i])
-                late = max(0, min(gap, last - exp.fix_by))
-                before += m * (gap + 4 * late)
-                if late:
-                    if extra is None:
-                        extra = np.zeros(len(view.adv_ids), dtype=np.float64)
-                    extra[i] = 4.0 * m * late
-            if extra is not None:
-                cost = cost + view.spread(extra)[start:]
+                h = horizon_weight(view.per_day[i], day, horizon, exp.fix_by)
+                before += h
+                delta[i] = h - new_w[i]
+            cost = (new_spread + view.spread(delta))[start:]
             masked = np.where(allowed, cost, np.inf)
             best = float(masked.min())
-            # among equally good versions take the newest
-            idx = int(np.flatnonzero(masked == best)[-1])
+            idx = int(np.flatnonzero(masked == best)[-1])   # ties: newest
             benefit = dep.criticality * (before - int(round(best)))
             candidates.append((-benefit, dep_id, pkg, rel[start + idx]))
     candidates.sort(key=lambda c: (c[0], c[1], c[2]))
