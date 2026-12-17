@@ -70,11 +70,24 @@ ranked phases stop at 0.25 s).
 - If the deadline stops the completion, the plan returned is the one built so far. It is
   allowed by rule 3 (every set was checked). Rule 4 can then fail: a pair not yet searched
   might have had an allowed set. This is the only way rule 4 can fail.
-- Each search node does O(requirements x 10) work, and the forced moves stay within the
-  packages of one deployment. A node count that reaches the deadline needs a deployment
-  whose requirements force long chains of moves with many distinct versions at every step.
-  The full-volume measurements below (random requirements, and an adversarial chain of
-  10-requirement releases) finish the completion far below the deadline.
+- Measured (tests/load/adversarial_plan.py): 300 deployments run 30 packages with 100
+  releases each. Every release requires the next 10 packages in a 3-version window, so
+  moving one package forces chains of moves with 3 distinct choices at each step.
+  - MODE=dead: the last package's new releases need a package nobody runs, so no allowed
+    set exists. Each search fails only deep in the chain, and the completion stops at its
+    deadline. The plan (0.56 s) is empty, which is right here.
+  - MODE=live: with 1000 slots the plan moves 33 deployments x 30 packages = 990 (the next
+    set needs 30 more). With 18 slots and 1 slot it is empty, which is right: a 30-upgrade
+    set does not fit.
+  Each plan took 0.56-0.57 s.
+- **Counterexample (rule 4 under the deadline).** Take the dead trap on most deployments,
+  plus one deployment, late in deployment order, with an exposure that a single upgrade
+  closes, ranked low. The ranked phase can run out of its 0.25 s before reaching that pair,
+  and the completion then spends its time on trap pairs. The plan can leave a slot unused
+  that the late pair could have taken. This needs data built against the search. Random
+  data at full volume finishes far below the deadline (NOTES.md). Next step: arc
+  consistency on each deployment's version domains (drop versions whose requirements no
+  reachable version satisfies) before searching, so a dead chain fails at once.
 
 ## Reading the past: as_of (app/state.py, app/history.py, rulings P4-P6, P11, P12)
 - Validation order (P4). `as_of` is checked after token, caller, path id, limit and after.

@@ -1,10 +1,10 @@
-# Exposure — stage 2
+# Exposure — stage 3
 
 Build and start (the service listens on `$PORT`; state is kept in `/data` inside the container):
 
 ```sh
-docker build -t exposure-s2 stage-2
-docker run -d --name exposure-s2 --cpus 2 --memory 3g -e PORT=8080 -p 8080:8080 exposure-s2
+docker build -t exposure-s3 stage-3
+docker run -d --name exposure-s3 --cpus 2 --memory 3g -e PORT=8080 -p 8080:8080 exposure-s3
 curl -s localhost:8080/health
 ```
 
@@ -12,19 +12,22 @@ Load the realistic example through the public API. This replaces all state. It n
 and nothing else:
 
 ```sh
-python3 stage-2/seed_example.py http://localhost:8080
+python3 stage-3/seed_example.py http://localhost:8080
 ```
 
 Then open **http://localhost:8080/dashboard**, type the operations token **`ops-demo`** and
 choose **Open**. The example is a 12-deployment fleet of 4 teams at day 40. It has packages in
-all four ecosystems, 10 advisories (some exploited, some overdue), a yank and a freeze.
+all four ecosystems, releases that require other packages (so exposures show `via`, and
+the daily plans move required packages together), 10 advisories (some exploited, some
+overdue), a yank and a freeze. To see the past, add `as_of`, for example
+`curl -s -H 'Authorization: Bearer ops-demo' 'localhost:8080/summary?as_of=30'`.
 The service does not depend on the seed script.
 
 Tests, from the repository root. The HTTP tests need the running service above, plus Python
 with httpx and pytest. They reset the service's state:
 
 ```sh
-EXPOSURE_URL=http://localhost:8080 python -m pytest -q stage-2/tests
+EXPOSURE_URL=http://localhost:8080 python -m pytest -q stage-3/tests
 ```
 
 `tests/test_internal.py` (fault handling) and `tests/test_versions.py` (version grammar and
@@ -32,7 +35,7 @@ order) run in-process. They import `app/`, which needs numpy. Without numpy, pyt
 them out and names them in the report header. Run them inside the image built above:
 
 ```sh
-docker run --rm -v "$PWD/stage-2/tests:/srv/tests" exposure-s2 python -m unittest tests.test_internal tests.test_versions
+docker run --rm -v "$PWD/stage-3/tests:/srv/tests" exposure-s3 python -m unittest tests.test_internal tests.test_versions
 ```
 
 Layout:
@@ -47,8 +50,13 @@ Layout:
 | `app/service.py` | Retries, log replay, transfer, stage-1 import replay |
 | `app/state.py` | Domain state |
 | `app/planner.py` | Daily plans with shared slots, yanks and freezes |
+| `app/rule3.py` | Rule 3 with requirements: the search for allowed sets of upgrades |
+| `app/graph.py` | Requirement edges and `via` |
+| `app/history.py` | Closed exposures, for `as_of` reads |
 | `app/store.py` | Durable log and export formats |
 | `app/dashboard.py` | The self-contained `/dashboard` page |
 
-`tests/fixtures/` holds an export made by the accepted stage-1 service, together with the
-responses that service gave.
+`tests/fixtures/` holds exports made by the accepted stage-1 and stage-2 services, together
+with the responses those services gave. `tests/load/` holds the measurement scripts named
+in NOTES.md (full volume, freezes, adversarial requirements, kill during scans); they are
+not part of the test run.
