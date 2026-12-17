@@ -26,3 +26,8 @@ REJECT. Findings: (1) summary as_of 500 without advisory (state.py xi; edges4.py
 Done: audit/stage-3.md marked (60,82,83,85 pending full3_14.out; 49,50,59,63,79 FAIL). Verdict file written with FULLSIZE_PLACEHOLDER to replace once full3_14.out ends (container auditor-s3b 18401). Then: rm containers, copy notes, git add audit, commit, send verdict to lead+tester, settle a3bca39d-a253-4b3f-b938-b80283af9ff4 and 554bb454-27ee-4422-a67c-b741c0defeda with jam_no_reply. Next offer ~03:00, stage ends 03:42.
 
 ## f8e9ea4 (third offer 02:37): verdict ACCEPT written 03:0x with known limit (csp4 K<=6 net; random fullsize3 seed 9 clean). edges4 0, f1 0, trap3 ok, oracle3 seeds 11/21/22, r34 x4, ex3, rt3b, kill3, dashboard unchanged. Containers: remove auditor-s3. Next: send verdict to lead+tester, settle a03660e2, wait for next offer.
+
+## Stage 4 (opened 03:09, ends 07:09)
+- Reading written: result/audit/stage-4.md (97 obligations, sequences S1-S20, ambiguities D1-D20). Stage 3 accepted c609a23 (my verdict 31d57e3, KL1 carried).
+- Next: after tester seal/builder offer: fresh clone of exact hash, own model oracle4 (moments, known cutoff, acceptances), edges5, fullsize4, dashboard states at 375/1280, KL1 csp4 rerun first (carried item), export R15, trap_cyc scan-behind-plan.
+- Tools to write: audit/tools/oracle4.py (model: accepted-request list, replay by (day, seq); known = prefix before first accepted request with day>known).
