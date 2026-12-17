@@ -98,7 +98,11 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
   .row { grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; padding:9px 4px; }
   .row .c-dep { grid-column:1; font-weight:600; }
   .row .c-state { grid-column:2; grid-row:1; text-align:right; }
-  .row .c-adv, .row .c-pkg, .row .c-ver, .row .c-due { grid-column:1 / -1; font-size:13px; }
+  .row .c-adv, .row .c-pkg, .row .c-ver, .row .c-due { font-size:13px; }
+  .row .c-adv, .row .c-pkg { grid-column:1; }
+  .row .c-due, .row .c-ver { grid-column:2; text-align:right; }
+  .row .c-adv { grid-row:2; } .row .c-due { grid-row:2; }
+  .row .c-pkg { grid-row:3; } .row .c-ver { grid-row:3; }
   .k { display:inline; color:var(--muted); }
   .card .value { font-size:20px; }
 }
@@ -287,6 +291,13 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
       b.setAttribute("data-testid", id + "-state");
       b.textContent = state;
       st.appendChild(b);
+      if (e.exploited && e.overdue) {
+        var b2 = document.createElement("span");
+        b2.className = "badge overdue";
+        b2.textContent = "overdue";
+        st.appendChild(document.createTextNode(" "));
+        st.appendChild(b2);
+      }
       row.appendChild(st);
       rows.appendChild(row);
     });

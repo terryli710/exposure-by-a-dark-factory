@@ -1,4 +1,56 @@
-# Stage 1 decisions
+# Stage 2 decisions
+
+## Versions (app/versions.py)
+Each ecosystem parses into an order key; two texts are the same version exactly when their
+keys are equal (Q1). The key is what is stored for ordering, ranges, and the "already
+released" and "unknown release" checks. The text as written is what responses show (the
+release's own text; a scan's text for what a deployment runs, Q2).
+- plain: (major, minor, patch).
+- wren: (major, minor, patch, pre). No pre-release ranks above any pre-release. Identifiers
+  are compared one by one; numeric ones compare as numbers and rank above alphanumeric
+  ones; a shorter list ranks first. Build metadata is ignored.
+- heron: (epoch, release with trailing zeros dropped, phase dev < a < b < rc < final < post,
+  number).
+- crane: (epoch, upstream, revision with "0" if absent). Each part is compared in turns
+  of non-digits (`~` < end < letters < other symbols) and digits (as numbers). The key pads
+  each part to fixed pairs, so tuple comparison is the order.
+Texts longer than 64 characters, or outside the grammar, are 422 validation_failed.
+
+## Slots (app/planner.py, Q4)
+Upgrades sharing (ecosystem, package, target version) share one slot when the ecosystem is
+not plain; every plain upgrade is a slot of its own. Units (a slot and its upgrades) are
+ranked by benefit and taken while slots remain. A unit always fits in one slot, so the plan
+is short of `slots` only when every candidate unit has been taken. Hence rule 4 holds by
+construction. Then zero-cost joins: a candidate pair whose best version is already the
+target of a chosen unit joins that unit (no slot). Then preventive upgrades fill spare slots
+as in stage 1, grouped by slot.
+
+## Yanks and freezes
+A yanked release is never a plan target, but scans may still report it. A frozen
+deployment (a freeze covering the plan's day) is left out of plans like one out of window.
+Freezes are never withdrawn, and identical freezes are allowed (Q9).
+
+## Stage-1 import (Q7)
+Stage-1 export documents ("exposure-export-1", their own HMAC secret) are accepted. Their
+lines are replayed with a LEGACY flag, so remembered responses are stored without the
+`ecosystem` field. Repeating a stage-1 request with its key therefore returns the stage-1
+answer exactly. Everything read afterwards carries `ecosystem: "plain"`. New exports are
+"exposure-export-2".
+
+## Dashboard (app/dashboard.py, DESIGN.md)
+One self-contained page at GET /dashboard: no external loads. The token is held in memory
+only, and sent only in the Authorization header. Integers are parsed from the raw JSON text
+as BigInt-safe strings, so they are shown exactly.
+
+## Timing (container --cpus 2 --memory 3g)
+See NOTES.md "What was run". The crane versions of 61 characters (the largest keys) at full
+volume give a worst scan of 37 ms and a worst plan of 80 ms.
+
+## Quality
+Not yet tuned for stage 2. The stage-1 planner is kept, with slot units. The bound and the
+cause split for world_2 follow after the correct revision is judged.
+
+# Stage 1 decisions (carried over)
 
 ## Storage
 Append-only log of remembered requests (JSON lines, fsync before the response) over a base

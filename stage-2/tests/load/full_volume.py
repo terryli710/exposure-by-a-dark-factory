@@ -1,6 +1,9 @@
-import httpx, time, random, sys, json, subprocess
+"""Full-volume timing. usage: full_volume.py <hot|random> <days> <scan share>
+env: EXPOSURE_URL (default http://localhost:18200), CONTAINER (default builder-s2),
+ECO=crane makes every package crane with long versions near the 64-character limit."""
+import httpx, time, random, sys, json, subprocess, os
 from concurrent.futures import ThreadPoolExecutor
-U="http://localhost:18200"; shape=sys.argv[1]; days=int(sys.argv[2])
+U=os.environ.get("EXPOSURE_URL","http://localhost:18200"); CT=os.environ.get("CONTAINER","builder-s2"); ECO=os.environ.get("ECO","plain"); shape=sys.argv[1]; days=int(sys.argv[2])
 rnd=random.Random(7)
 c=httpx.Client(base_url=U, timeout=30)
 teams=[{"team_id":f"team{i:02d}","token":f"tk{i}"} for i in range(20)]
@@ -19,10 +22,10 @@ if shape=="hot":
 else:
     pk=[f"p{i:02d}" for i in range(100)]
     rels={p:sorted({(rnd.randint(0,3),rnd.randint(0,9),rnd.randint(0,20)) for _ in range(30)}) for p in pk}
-vs=lambda v:"%d.%d.%d"%v
+vs=(lambda v:"%d.%d.%d"%v) if ECO=="plain" else (lambda v:"9:%d.%d.%d+dfsg.00001.a.b.c.d.e.f~rc.11.22-1.2.3.4.5.6.7.8"%v)
 t=time.time()
 for p in pk:
-    for v in rels[p]: P("/releases",{"package":p,"version":vs(v),"day":0},"f")
+    for v in rels[p]: P("/releases",{"ecosystem":ECO,"package":p,"version":vs(v),"day":0},"f")
 print("releases", sum(map(len,rels.values())), "%.1fs"%(time.time()-t))
 def rv(p): 
     r=rels[p]; return r[rnd.randrange(len(r)//2+1)]
@@ -33,9 +36,9 @@ for a in range(600):
         i=rnd.randrange(len(r)); j=min(len(r)-1,i+rnd.randint(1,len(r)//3+1))
         if j<=i: rg.append({"introduced":None,"fixed":None}); continue
         rg.append({"introduced":vs(r[i]),"fixed":vs(r[j])})
-    P("/advisories",{"advisory_id":f"ADV-{a:04d}","package":p,"ranges":rg,"severity":rnd.randint(0,100),"likelihood":rnd.randint(0,1000),"day":0},"f")
+    P("/advisories",{"advisory_id":f"ADV-{a:04d}","ecosystem":ECO,"package":p,"ranges":rg,"severity":rnd.randint(0,100),"likelihood":rnd.randint(0,1000),"day":0},"f")
 def scanbody(day):
-    return {"day":day,"packages":[{"package":p,"version":vs(rv(p))} for p in (["hot"]+rnd.sample(pk[1:],29) if shape=="hot" else rnd.sample(pk,30))]}
+    return {"day":day,"packages":[{"ecosystem":ECO,"package":p,"version":vs(rv(p))} for p in (["hot"]+rnd.sample(pk[1:],29) if shape=="hot" else rnd.sample(pk,30))]}
 pool=ThreadPoolExecutor(8)
 clients=[httpx.Client(base_url=U,timeout=30) for _ in range(8)]
 worst={}
@@ -55,8 +58,8 @@ s=c.get("/summary",headers={"Authorization":"Bearer o"}).json(); print(s)
 doc=timed("export", lambda: c.get("/_test/export")); print("export bytes", len(doc.content))
 timed("import", lambda: c.post("/_test/import", content=doc.content))
 print({k:round(v,3) for k,v in worst.items()})
-print(subprocess.run(["docker","stats","--no-stream","--format","{{.MemUsage}}","builder-s1"],capture_output=True,text=True).stdout)
-t=time.time(); subprocess.run(["docker","restart","-t","0","builder-s1"],capture_output=True)
+print(subprocess.run(["docker","stats","--no-stream","--format","{{.MemUsage}}",CT],capture_output=True,text=True).stdout)
+t=time.time(); subprocess.run(["docker","restart","-t","0",CT],capture_output=True)
 while True:
     try:
         if httpx.get(U+"/health").status_code==200: break

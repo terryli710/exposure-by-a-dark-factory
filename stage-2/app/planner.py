@@ -1,10 +1,16 @@
 """Daily patch planning (spec §10, rules 3 and 4 of §1, quality per §11).
 
 Candidates are (deployment, package) pairs where the deployment's windows include
-the plan's day and some released version newer than the one it runs lies outside
-every range of at least one open exposure on that pair (closes it). Every such
-pair is a candidate, so the plan is short of `slots` only when none is left
-(rule 4).
+the plan's day, no freeze covers that day, and some released, unyanked version
+newer than the one it runs lies outside every range of at least one open exposure
+on that pair (closes it).
+
+Slots (stage 2, ruling Q4): upgrades of a non-plain package to the same version
+share one slot; each plain upgrade is its own slot. Candidates are grouped into
+units (one slot each), ranked by the summed benefit, and taken while slots are
+left. A unit always fits in one slot, so the plan is short of `slots` only when
+every candidate is on it (rule 4). Remaining candidates whose chosen version is
+already a chosen unit's target join that unit at no slot cost.
 
 Each pair is valued over a horizon of D = gap + LOOKAHEAD days, where gap is the
 number of days to the deployment's next window: the weight an upgrade removes
