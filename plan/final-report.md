@@ -14,7 +14,7 @@ The records are accepted/stage-<n>.txt.
 | 1 | c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44 | 1 | mean 49.8, worst 16.3; 0 quarters worse than start |
 | 2 | 05f0c74fe50a865fd66a810118c8a2c0feffd7f0 | 0 | mean 51.9, worst 20.7; 0 worse |
 | 3 | c609a234d67a3ea70132ff57ec023f4a44aba7cd | 2 (both on data built against the code; one also on ordinary data) | mean 70.0, worst 42.1; all 12 better |
-| 4 | 38548c46fd01a4e071b26e5787af7017ec09605b | 2 (both on data built against the code) | mean 66.4, worst 46.2; all 24 better |
+| 4 | 38548c46fd01a4e071b26e5787af7017ec09605b | 2 (both on data built against the code) | mean 66.3, worst 46.2 (measured on 38548c4); all 24 better |
 
 ## What review changed
 
@@ -104,3 +104,5 @@ The records are accepted/stage-<n>.txt.
 **Carried design notes:** one global lock; the log only grows.
 
 **The shipped checks are "a portion of the full tests".** The full judging suite has not been run here.
+
+Tester suites (sealed, digests equal to seals) and quality tooling are in acceptance/ (commit 257e7df).

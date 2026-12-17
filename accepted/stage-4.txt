@@ -16,7 +16,7 @@ Revisions
 - Improvement attempts: none committed (the stage time went to KL1; quality measured on the accepted server code).
 
 Decision quality (tester, 24 fresh quarters: 4 profiles × {default, largest} × 3 seeds, vs stage-4 starting policy; measured on 4ee6748, server code identical to 38548c4)
-- mean 66.4, worst 46.2 (standard-default 491156375). Default 64.4 / 46.2; largest 68.3 / 55.2. No quarter worse than the start; every one better.
+- On 38548c4 itself (06:49): mean 66.3, worst 46.2 (acceptance/stage-4-quality/result-38548c4.txt). On 4ee6748: mean 66.4, worst 46.2 (standard-default 491156375). Default 64.4 / 46.2; largest 68.3 / 55.2. No quarter worse than the start; every one better.
 - Worst share: standard and interrupted profiles where the start is already lean. Shared and staggered best (73.9–75.8).
 - Paper scenarios V1 780, V2 1349, V3 1100, V5 3460 at best; V4 (failed upgrade) 130 = best without foresight of the failure (hindsight 50).
 - Builder's loss split (world_4, 18 quarters): slot shortage 79%, coupling 8.6%, failed-upgrade retry 5.1%, window wait 4.8%; overdue ×5 is about half the weight in dense quarters.
