@@ -1,6 +1,6 @@
 # Stage 2 acceptance suite — seal
 
-Digest: `ab058892c080eddee86ef1711e0c52f82c66fba9fe3933178c77e20373a0f7c4`
+Digest: `d0af2aee8d97455b152a0393b89db145210706be7e1144f7f238542c56c2ba97` (amended; first seal ab058892…f7c4 at 777b68f)
 Computed in `tester/stage-2/` as `find . -type f -not -path "*/__pycache__/*" | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`
 over 25 files: chains.py conftest.py fixtures/{gen_s1_fixtures.py,s1_full.json.gz,s1_random.json,s1_small.json} lib.py run.sh
 test_{auth,concurrency,dashboard,domain,eco,idempotency,plans2,random,restart,scale,scale2,transfer,upgrade,validation,versions,yank_freeze}.py versions.py.
@@ -164,3 +164,15 @@ Key to the map below:
 ## Sentences I found unclear (reading used)
 - "dashboard-refresh … keeping the token": if the token field is edited after a successful open, the suite does not say whether refresh uses the field or the token that opened. Not tested.
 - Dispatch, "clear in every state, at phone and desktop width": read as no sideways scrolling of the page at 375 px. That part is tested; the rest is judged by hand.
+
+## Amendment 1 (before any stage-2 code was seen)
+The auditor added obligations 115 and 116 (audit/stage-2.md at 6d0b2db) from the rules I reported. Only
+`test_dashboard.py` changed. The test count is unchanged: 580.
+- 115. D::test_open_shows_fleet (the select is "" after the first open). D::test_wrong_tokens_show_error_and_nothing_else now also checks that the select is "" after failed opens followed by a successful one.
+- 116. A new helper `_fits` checks both rules: scrollWidth <= innerWidth, and the controls inside the viewport. It runs at 375 and 1280 px in three places:
+  - before open (token, open);
+  - in the error state (token, open);
+  - after open (token, open, refresh, select, summary-risk). This is in test_open_shows_fleet, and also in test_wrong_tokens after a failed-then-successful open.
+- Checked on the stand-in page: 9/9 passed.
+
+**Summary now: 116 obligations; 109 with a test, 7 without (unchanged).**
