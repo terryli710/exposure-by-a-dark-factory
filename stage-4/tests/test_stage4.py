@@ -435,3 +435,37 @@ def test_dashboard_page_plain_error_words_and_phone_order(c):
     assert "the service did not answer." in page
     assert '"trend" "filt" "urg" "list"' in page
     assert "amended day " in page and " withdrawn (fleet)" in page and "Move " in page
+
+
+def test_dashboard_withdrawn_count_reads_the_integer_the_page_gets_as_text(c):
+    # regression (auditor note on 4ee6748, dash_withdrawn): the page's reader hands every
+    # integer over as a string, so a check for a JSON number never drew the count
+    page = get(c, "/dashboard", O).text
+    assert 'typeof notes.withdrawn === "number"' not in page
+    assert "String(notes.withdrawn)" in page
+
+
+def test_dashboard_shows_the_withdrawn_count_in_a_browser(c):
+    import pytest
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from test_api import URL
+    libz(c)
+    scan(c, "d1", [("libz", "1.1.0")], day=1)
+    adv(c, "A1", "libz", "1.2.0", day=2)
+    adv(c, "A2", "libz", "1.2.0", day=3)
+    withdraw(c, "A2", 4)
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except Exception as e:      # no browser on this machine
+            pytest.skip("no browser: " + str(e)[:80])
+        try:
+            for w in (375, 1280):
+                pg = b.new_page(viewport={"width": w, "height": 812})
+                pg.goto(URL + "/dashboard")
+                pg.fill("[data-testid=dashboard-token]", O)
+                pg.click("[data-testid=dashboard-open]")
+                pg.wait_for_function("document.getElementById('counts').textContent.length > 0")
+                assert "1 advisory withdrawn (fleet)" in pg.inner_text("#counts")
+        finally:
+            b.close()

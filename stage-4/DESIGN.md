@@ -138,3 +138,9 @@ Revisions (Playwright in a container, run/builder/shots/n4.py, example loaded by
 2. Rechecked at both widths: the action lines read "Move tlscore to 1.1.1w-1"; the amended
    badges show; the error words are as above with all reads failing; and there are no
    console errors.
+3. (revision 3, auditor note on 4ee6748) The withdrawn count never showed. The page's reader
+   hands every integer over as a string, so the check for a JSON number always failed.
+   Changed: the count is compared as text and shown when it is 1 or more. Checked at 375 and
+   1280 px with one advisory of the example withdrawn: "… · 2 accepted · 2 advisories
+   withdrawn (fleet)". Regression tests: a page check, and a browser test at both widths
+   (passes in the df-harness-runner image, skipped where no browser starts).

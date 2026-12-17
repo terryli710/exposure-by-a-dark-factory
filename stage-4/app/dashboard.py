@@ -503,9 +503,12 @@ button.plain { background:#fff; color:var(--blue); border-color:var(--line); }
     el.appendChild(document.createTextNode(" · "));
     part("o", o.toLocaleString("en-US") + " overdue");
     if (a) { el.appendChild(document.createTextNode(" · " + a.toLocaleString("en-US") + " accepted")); }
-    if (notes && typeof notes.withdrawn === "number") {
-      el.appendChild(document.createTextNode(" · " + notes.withdrawn.toLocaleString("en-US") +
-        (notes.withdrawn === 1 ? " advisory" : " advisories") + " withdrawn (fleet)"));
+    // read() hands every integer over as a string (exact at any size), so compare as text
+    var wd = notes && notes.withdrawn !== null && notes.withdrawn !== undefined ?
+             String(notes.withdrawn) : "0";
+    if (/^[1-9][0-9]*$/.test(wd)) {
+      el.appendChild(document.createTextNode(" · " + Number(wd).toLocaleString("en-US") +
+        (wd === "1" ? " advisory" : " advisories") + " withdrawn (fleet)"));
     }
     if (!allRead.complete) {
       el.appendChild(document.createTextNode(" (of the first " + allRead.list.length + " read)"));
