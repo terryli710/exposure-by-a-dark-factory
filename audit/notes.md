@@ -7,3 +7,7 @@ ACCEPT, no known limits. Verdict audit/verdicts/stage-2-05f0c74fe50a865fd66a8101
 - Waiting for: plan/rulings-3.md, tester rule questions, stage-3 revision hash.
 - Open ambiguities needing ruling: C1 listed vs holding edges, C2 rule 3 sentence (requirement on upgraded pkg), C3 rule 4 set semantics, C4 as_of syntax/order, C6 floor after stage-1 import (ruling needed), C7 old replay bodies, C10 policy ties.
 - To do on revision: extend oracle2 with requires/via/as_of history replay; brute-force rule3/4 on small cases; full-size with history; stage-2 import floor; stage-3 round trip; N1/N2 timings; dashboard 375/1280.
+- Rulings P1-P12 (plan/rulings-3.md) match my defaults. P6: stage-1 import floor = same as stage-2 (assumption, no rejection below it). P8: extra key inside a requirement -> 422 (incl. ecosystem). Obligation 117 corrected (scan of unreleased = 409, 9e40caa); 118 SIGKILL durability.
+- Tools: audit/tools/oracle3.py (written, model unit-tested on spec example; NOT yet run against a service). Run with python /Users/Shared/dark-factory/workspace/starfield-buildathon-2026/.venv/bin/python (has httpx). Usage as oracle2 (--url --seed --steps --restart-cmd). ORACLE_FAST=1 skips rule-4 set search.
+- Still to build once a revision exists: stage-2 export import with floor test, stage-3 export round trip, fullsize3 (history+requirements at full volume), brute-force small-case rule 3/4 (oracle3 does it per plan), dashboard re-walk, N1/N2 timings.
+- Waiting for: builder's stage-3 offer hash from lead.
