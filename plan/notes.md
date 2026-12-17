@@ -18,3 +18,7 @@
 - tester ACCEPT 9158280 (7bd1a6c), 461/461, 5 planted faults caught. lead check on clean clone: stage 1 pass, claimed 1 (checks/lead-s1-9158280); accept-check exit 0. 9158280 is the fallback final. Waiting: quality of 9158280, builder attempt 2 (+ .pyc removal).
 - quality 9158280 (attempt 1): mean 46.9 (+6.2 vs fedf8af 40.7), worst 8.5 (small 28693968), 0 worse than start. scarce kinds +6..14, slot-rich flat. new best.
 - offer 3 / attempt 2: bcbb4a19b82483eb2b83c8326ed213e3eb8edea1 at 22:24 (preventive upgrades with spare slots; .pyc removed). called final. to both judges.
+- auditor ACCEPT bcbb4a1 at 22:32
+- tester ACCEPT bcbb4a1 (06021af): 461/461; quality mean 49.8 (+2.9), worst 16.3 (was 8.5), max ratio 0.837. New best, final.
+- tester note N1: RUN.md test command fails at collection (tests/test_internal.py needs app + numpy). At 22:33 asked builder for a RUN.md/test-only fix (no planner/service change), deadline 22:42; judges recheck that revision; else accept bcbb4a1 and carry N1 to stage 2 item 1.
+- lead check bcbb4a1: stage 1 pass, claimed 1 (checks/lead-s1-bcbb4a1); accept-check exit 0 (22:33)
