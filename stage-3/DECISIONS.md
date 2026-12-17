@@ -1,3 +1,130 @@
+# Stage 3 decisions
+
+## Requirements on releases (app/bodies.py `_requires`, ruling P8)
+`requires` is optional on POST /releases: a list of at most 10 objects. Each has exactly
+`package` (another package of the release's ecosystem, named at most once) and `range` (§3,
+in the ecosystem's order). Anything else is 422, including unknown keys in an entry (P8).
+The record always shows `requires` (`[]` when none), with the entries as written. A repeated
+release with other requirements is a different body, so it is a 409 like any other.
+`State.requires[pkg][ver]` holds the parsed tuple. `State.req_bounds[pkg]` holds the sorted
+distinct range bounds that any release requires of pkg (used by the plan search below).
+
+## via (app/graph.py, rulings P1, P9, P11)
+The edges of a deployment are the requirements listed by the release of each version it
+runs, between packages it runs, whether or not they hold (P1). A package is top-level when
+no other package it runs requires it. `via` of a package is the set of top-level packages
+that reach it, itself included when top-level, given as names in package order (P11). It
+is `[]` when no top-level package reaches it, for example inside a cycle (P9). `via` is
+computed once per scan record, on first read, and cached on the record. A release record
+never changes, so a scan's edges never change either. A scan that changes only via keeps the
+exposure and its opened_day (P11), because exposures depend only on versions.
+
+## Rule 3, third sentence, and rule 4 over sets (app/rule3.py, app/planner.py, P2, P3)
+An assignment (the plan's upgrades of one deployment plus a candidate set) is allowed when,
+after the upgrades are carried out together:
+- every requirement of an upgraded package names a package the deployment runs (P2: a
+  requirement on a package not run cannot hold), and its version after the plan is in range;
+- every requirement on an upgraded package, of any package run (at its version after the
+  plan), holds;
+- the slots fit (shared non-plain slots, as in stage 2).
+Windows, freezes and yanks are checked as before. Every set added to a plan goes through
+`DepSearch.violation`, so **rule 3 holds for every plan**, whatever stops a search.
+
+**Search.** `DepSearch.find(pkg, versions, max_cost)` is a depth-first search. It starts from
+the target upgrade and adds only upgrades that a violated requirement forces:
+- (a) an upgraded X requires Y and Y's version after the plan is out of range, so Y must
+  move. If Y is already assigned, the branch is dead.
+- (b) a package X that stays requires an upgraded U whose new version is out of range, so
+  X must move.
+*Completeness.* Let S be any allowed set that contains the target. Along the branch that
+always picks S's version for the forced package, the current assignment A stays a subset of
+S. Each forced package is in S: in case (a), if Y were not in S, Y's version after S would
+be the run version, which is out of range. In case (b), if X were not in S, X stays, and
+its requirement on U fails. S's version of that package is among the choices: it is
+released, unyanked, newer than the version run, in range, and consistent with what is
+placed. So the branch reaches an allowed subset of S, or S itself. If no branch finds a
+set, none exists.
+*Dedup* (`DepSearch.distinct`). Two versions of y with the same requirements, the same
+position among the bounds of every range any release requires of y (`req_bounds`), and the
+same slot cost (zero when the plan already moves y to that version elsewhere) pass and fail
+the same checks in every assignment. Exchange one for the other in any allowed set and it
+stays allowed. Only the first of each class is tried.
+*Monotonicity* (one completion pass is enough). Suppose a (deployment, package) pair has no
+allowed set given plan P, and P' contains P with more upgrades on other deployments or on
+this one. If S were allowed for P', then S ∪ (P'_dep \ P_dep) would be allowed for P,
+because the same final versions satisfy the same requirement checks and costs only grow.
+Contradiction.
+
+**Phases of `planner.plan`.**
+1. Stage-2 ranking. Each pair tries its 3 best versions, with 2000 nodes each.
+2. Zero-cost joins.
+3. `_complete`, for rule 4. While slots are left, every candidate pair not on the plan (in
+   window, not frozen, with an allowed version that closes an exposure) is searched over all
+   its distinct versions with no node limit, and any allowed set that fits is added.
+4. Preventive upgrades in spare slots. Each is added alone, and only when rule 3 holds.
+
+**Search limit, and what holds when it stops.** Nodes per placement are limited only in
+phases 1-2, which are heuristics. The completion has no node limit, only a deadline:
+`COMPLETE_SECONDS = 0.55` after the plan started, which protects the 1 s limit (the
+ranked phases stop at 0.25 s).
+- If the deadline stops the completion, the plan returned is the one built so far. It is
+  allowed by rule 3 (every set was checked). Rule 4 can then fail: a pair not yet searched
+  might have had an allowed set. This is the only way rule 4 can fail.
+- Each search node does O(requirements x 10) work, and the forced moves stay within the
+  packages of one deployment. A node count that reaches the deadline needs a deployment
+  whose requirements force long chains of moves with many distinct versions at every step.
+  The full-volume measurements below (random requirements, and an adversarial chain of
+  10-requirement releases) finish the completion far below the deadline.
+
+## Reading the past: as_of (app/state.py, app/history.py, rulings P4-P6, P11, P12)
+- Validation order (P4). `as_of` is checked after token, caller, path id, limit and after.
+  It must be a canonical decimal between the floor and the highest accepted day, else 422.
+  Every caller allowed on the path may use it (P5).
+- History kept:
+  - every scan record of a deployment (`Deployment.scans`, `scan_days`), sharing the
+    package-key objects and the released text objects;
+  - (criticality, windows) by the day it applies from (`attrs`);
+  - closed exposures in `history.Closed` (int32 rows: closed day, opened day, advisory
+    index, package index, 16 bytes each, ordered by closed day).
+- An exposure was open at the end of day x when opened <= x < closed. Exposures still open
+  count when opened <= x. The version and via come from the scan in force at x. `exploited`
+  means exploited_day <= x. P12 holds without extra state: a scan names only released
+  versions, so every release whose requirements give via at x was published by the day
+  of that scan, which is <= x.
+- Past summaries are vectorised with numpy over the closed rows. They are cached (256
+  days), because the end of a day before the highest accepted day can no longer change.
+- Floor (P6). Importing a stage-1 or stage-2 document sets `State.floor` to its highest
+  day, written into the log head, so it survives restart and the next stage-3 export. A
+  reset has no floor.
+
+## Import of stage-2 documents (P6, P7)
+Stage-2 exports ("exposure-export-2") are replayed line by line with LEGACY level 2. Their
+releases require nothing (P7), and remembered answers are kept without `requires`.
+Repeating a stage-2 request with its key returns the stage-2 answer exactly
+(tests/fixtures/stage2-*.json, made with the accepted stage-2 image 05f0c74).
+
+## Carry-over N1: freezes as merged spans
+`Deployment.add_freeze` merges overlapping and adjacent freezes into disjoint spans.
+`frozen_until(day)` is a bisect, and `planner._next_gap` jumps over a whole span. Plan time
+no longer grows with the number of freezes. See NOTES.md for the measurement.
+
+## Carry-over N2: import time
+Replay cost is per scanned package. A hot crane quarter is 54,000 scans x 30 packages,
+72% of which change version on every scan. Changes:
+- Scans look up release texts and the advisories that hold a version by the text as
+  released (`State.by_text`, `hits_t`), not by the version key. A crane key is a nested
+  tuple of about 70 parts, Python does not cache a tuple's hash, and hashing one took
+  0.68 us against 0.03 us for a string.
+- A scan's answer is kept as a `Reply` (the deployment, its attrs tuple, the scan record)
+  and encoded only when its key comes again. On replay it is never encoded.
+- One set of ids per scan instead of a list membership test (the scan was quadratic in the
+  advisories held).
+- `validate.obj` no longer builds sets per call.
+- Closed exposures are batched per package (`Closed.add_many`).
+In-process rebuild of the 205 MB hot crane log (57,799 lines): 38.8 s profiled at first,
+then 7.9 s, now 5.1 s (decode 0.5, body checks 1.0, idempotency digest 0.6, apply 3.0).
+HTTP import numbers are in NOTES.md.
+
 # Stage 2 decisions
 
 ## Versions (app/versions.py)

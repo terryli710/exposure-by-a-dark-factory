@@ -15,9 +15,8 @@ def obj(value, required, optional=()):
     """A JSON object with exactly the named fields (all required ones present)."""
     if not isinstance(value, dict):
         raise Invalid("expected an object")
-    allowed = set(required) | set(optional)
     for key in value:
-        if key not in allowed:
+        if key not in required and key not in optional:
             raise Invalid(f"unknown field {key!r}")
     for key in required:
         if key not in value:

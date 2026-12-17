@@ -1,83 +1,46 @@
-# builder notes — stage 2
+# builder notes — stage 3
 
-State: stage 2 opened 22:39 (ends 00:24). stage-2/ = copy of accepted stage-1 c7e3534
-(commit 022813c). Features in 6d0d361. Offer 1 = 2a7713b (tester ACCEPT; auditor pending).
-Improvement attempt 1 (lead's go, 23:5x): freeze-aware horizon gap, and open exposures
-held as opened days (import time). Both are in the next commit with regression tests;
-see DECISIONS.md. Left out on lead's word: the greedy shared-version units (+0.1).
-Scratch: run/builder/q2 (with the greedy), run/builder/q2-report.md.
-First work item of stage 3: snapshot plus log tail on import (hot crane at 7.5-9.2 s).
+State: stage 3 opened 00:12 (ends 03:42). stage-3/ = copy of accepted stage-2 05f0c74
+(commit dad0f78). Features + tests in 8c6d2d8. Next: docs, measurements, offer (~02:00).
+Simulator runner and the starting-policy stand-in (measurement only, outside the folder):
+run/builder/run3.py, run/builder/s3start (container builder-start, port 18203).
 
-## Stage-1 assumptions the stage-2 text no longer guarantees (each dealt with in 6d0d361)
-1. A package is identified by its name. Now the key is (ecosystem, name): `bodies._package`,
-   `state.releases/release_text/yanked`, `Deployment.packages`, the advisory `ecosystem`
-   field, and `planner._PackageView`. Structure changed: every package map is keyed by the
-   pair.
-2. A version is an int 3-tuple and its text equals its key. Now `app/versions.py` parses per
-   ecosystem into an order key. Equal keys mean the same version (Q1). The text is kept as
-   written: `release_text`, `Deployment.texts`, and the exposure text updated on a
-   spelling-only scan (Q2). `validate.version` returns (key, text). `validate.vstr` is unused.
-   Structure changed.
-3. One upgrade = one slot (`planner.plan` cut at `slots` upgrades). Now slots are counted as
-   Q4 says: non-plain shares one slot per (eco, pkg, version), plain takes one slot per upgrade.
-   `planner._slot_key` builds units, and rules 3/4 are checked on slots. Structure changed.
-4. Windows were the only reason to leave a deployment out of a plan. Now freezes also leave
-   it out (`Deployment.frozen`, `planner._candidates/_preventive`), and yanked releases are
-   never targets (`_PackageView.unyanked`, `_newest_unyanked`).
-5. The export document is the stage-1 format. Now `store.verify_export` takes both formats.
-   Stage-1 lines are flagged LEGACY, and their replay stores the response without
-   `ecosystem`, so the stage-1 answers come back exactly (Q7). Fixture test:
-   tests/test_stage2.py::test_stage1_import_replays_old_responses_q7.
-6. Every record has one shape. Now each record carries `ecosystem`. Stage-1 plan upgrades
-   recorded without it get `plain` (`state.add_plan`).
+## Stage-2 assumptions the stage-3 text no longer guarantees (each dealt with in 8c6d2d8)
+1. One upgrade is always allowed alone (rule 3 was windows, freezes, yanks, newer version).
+   Now an upgrade can break a requirement of or on it, so a pair may need other upgrades with
+   it, or none can be allowed. Place: `planner.plan` took ranked units blindly, and
+   `planner._preventive` / `_joins` added single upgrades. Structure changed: the plan is
+   built through `rule3.Build` + `rule3.DepSearch`, which checks rule 3 for every set added.
+2. Rule 4 held by construction ("a unit always fits one slot, so fewer slots means every
+   candidate is on the plan"). Now it needs a search over sets of upgrades of one deployment
+   (P3). Place: `planner.plan` docstring and loop. Structure changed: `planner._complete`.
+3. Reads show only the present. Now `as_of` reads need the past: criticality and windows
+   (`Deployment.attrs`), each scan (`Deployment.scans`), and closed exposures
+   (`State.ended`). Place: `state.Deployment`, `State.scan/change/_close`, `State.summary`
+   (the cache only knew the current day). Structure changed.
+4. A release record is {ecosystem, package, version, day}. Now it always carries `requires`
+   (`State.add_release`), and the idempotent replay compares the stored response, so a
+   repeated release with other requirements is a 409 like any other different body.
+5. An exposure has no `via`. Now `via` depends on the whole scan (`graph.via_map`), computed
+   once per scan and cached on the Scan (`State.via_of`).
+6. Two export formats (stage 1 and 2). Now three: `store.EARLIER_FORMATS`; the LEGACY level
+   decides what is dropped from replayed answers (`service._NEWER_KEYS`: level 1 drops
+   ecosystem and requires; level 2 drops requires).
+7. `Deployment.freezes` was a list scanned per day (stage-2 note N1). Now merged spans
+   (`Deployment.add_freeze`, `frozen_until`), and `planner._next_gap` jumps over them.
+8. No floor on what can be read. Now an import of an earlier stage's document sets
+   `State.floor` to its highest day (P6), written into the log head so it survives restart
+   and the next export.
+9. Freeze `until` was only compared to the plan day; nothing else read the past. Unchanged.
 
-## Carry-over from stage 1 (still true)
-- Global lock: writes and reads serialise (stage-1 measurement: max 0.37 s at 50 in flight).
-- A fault while applying a write rebuilds state from the log under the lock. If the rebuild
-  fails, the process exits.
-- The log only grows. Import time grows with it (see the measurements below).
-- S4 (stage-1 tuning pack) overdue timing was 70 short of the best result.
+## Carry-over (still true)
+- Global lock: writes and reads serialise.
+- A fault while applying a write rebuilds state from the log under the lock; if that fails,
+  the process exits.
+- The log only grows; import time grows with it.
 
-## What was run (container builder-s2, --cpus 2 --memory 3g, port 18201)
-- pytest stage-2/tests (RUN.md command, EXPOSURE_URL=http://localhost:18201): 20 passed.
-  In-image unittest tests.test_internal tests.test_versions: OK.
-- seed_example.py → day 40, 20 open, 3 overdue, 7 exploited open.
-- Dashboard (Playwright in df-harness-runner, --network container:builder-s2) at 375 and
-  1280 px: before open, wrong token (team token → 403 message, no fleet), filled, and the
-  wren filter. scrollWidth equals the viewport at both widths. No request goes to another
-  host. The only console error is the expected 403.
-- full_volume.py random 90 0.2 with ECO=crane (versions of 61 characters): worst scan 37 ms,
-  plan 80 ms, summary 5 ms, exposures 2 ms, export 0.16 s, import 3.5 s (46 MB),
-  436 MiB, restart to healthy 4.0 s, state equal after restart.
-- full_volume.py hot 180 1.0 ECO=crane (one package, 3000 releases, 600 advisories x 10 ranges,
-  all 300 deployments rescanned daily, 61-character crane versions; built against the method):
-  180 days in 78.6 s. Export 205 MB. Import first took >30 s (client timeout): 10 of every
-  16.5 s of replay went to crane parsing. Fix: versions.parse caches keys (lru_cache 65536,
-  immutable tuples). Then rebuild 8.4 s in-process, and HTTP import 9.7 s / 10.0 s (load
-  1.8), 1.27 GiB after two imports. At the 10 s import limit: an open item (see below).
-- Empty fleet (reset with no teams) at 375 px: zeros, "Nothing exploited or overdue",
-  "No open exposures".
+## Measurements (container --cpus 2 --memory 3g)
+- See DECISIONS.md "Stage 3 timing" for numbers.
 
-## Assumptions (beyond rulings)
-- Query `deployment_id` is checked after the `limit`/`after` shape (422 before 404).
-- Unknown routes and methods give 404 not_found. HEAD is treated as GET.
-- GET /dashboard needs no token. The page is not data. Every data request it makes sends the
-  ops token in the Authorization header.
-
-## Attempt 1 measurements (container builder-s2c, --cpus 2 --memory 3g)
-- pytest stage-2/tests: 22 passed. In-image unittest: OK. The new freeze test fails on
-  2a7713b (1 failed, 7 passed in test_stage2.py).
-- Tester's regenerated scenarios T1-T6: 0, 60, 0, 60, 0, 180, audit None.
-- Hot crane import (205 MB): 7.52 s and 7.72 s at load 9.7-11; 664 MiB, then 1.24 GiB.
-
-## Dashboard screen notes (auditor, on 2a7713b): fixed in the commit after 698faba
-- Service down: the fleet is hidden under the problem message. Checked in Playwright with
-  /summary and /exposures aborted, then Refresh after unblocking (375 and 1280 px:
-  summary-day hidden, 0 rows, dashboard-error hidden, problem shown, Refresh enabled,
-  recovered to day 40). Empty fleet: "No open exposures" appears once. A 1-day-overdue
-  exposure reads "Overdue 1 day". scrollWidth = 375 / 1280. No console errors.
-
-## Open items / known notes
-- Import on the adversarial hot crane log of 180 days: 9.7-10.0 s against the 10 s limit
-  (stage 1, hot plain: 6.4 s). Random crane full volume, 90 days: 3.5 s (before the cache).
-  Next: avoid parsing each line twice, and replay scans without rebuilding unchanged packages.
+## Open items
+- none yet

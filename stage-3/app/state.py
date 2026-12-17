@@ -14,7 +14,10 @@ or closed on a day > x.
 from bisect import bisect_left, bisect_right
 from collections import OrderedDict
 
+import numpy as np
+
 from . import graph
+from .history import Closed, fix_by_days
 
 
 class Refusal(Exception):
@@ -112,9 +115,11 @@ class Deployment:
 
     def to_json(self, as_of=None):
         if as_of is None:
-            crit, wins, scan = self.criticality, self.windows, self.current_scan()
-        else:
-            (crit, wins), scan = self.attrs_at(as_of), self.scan_at(as_of)
+            return self.json_of(self.attrs[-1], self.current_scan())
+        return self.json_of(self.attrs_at(as_of), self.scan_at(as_of))
+
+    def json_of(self, attrs, scan):
+        crit, wins = attrs
         return {
             "deployment_id": self.id,
             "team_id": self.team_id,
@@ -124,6 +129,20 @@ class Deployment:
                          for p in sorted(scan.packages)],
             "last_scan_day": scan.day,
         }
+
+
+class Reply:
+    """The answer to a scan, encoded only when asked for: a repeated key is rare, and
+    the log of a hot quarter replays tens of thousands of scans on import. It holds
+    what the answer was made of; none of it changes later (a change of criticality or
+    windows adds a new attrs tuple, and a scan record is never altered)."""
+    __slots__ = ("dep", "attrs", "scan")
+
+    def __init__(self, dep):
+        self.dep, self.attrs, self.scan = dep, dep.attrs[-1], dep.current_scan()
+
+    def value(self):
+        return {"deployment": self.dep.json_of(self.attrs, self.scan)}
 
 
 class Advisory:
@@ -180,23 +199,34 @@ class State:
         self.dep_order = sorted(self.deployments)
         self.releases = {}         # (eco, package) -> sorted list of version keys
         self.release_text = {}     # (eco, package) -> {version key -> text as released}
-        self.requires = {}         # (eco, package) -> {version key -> ((pkg, (intro, fixed)), ...)}
+        self.pkg_key = {}          # (eco, package) -> the one key object kept for it
+        self.requires = {}
+        # (eco, package) -> sorted distinct bounds of every range any release requires of
+        # it: two versions between the same bounds are inside the same requirement ranges
+        self.req_bounds = {}         # (eco, package) -> {version key -> ((pkg, (intro, fixed)), ...)}
         self.yanked = {}           # (eco, package) -> set of yanked version keys
         self.advisories = {}       # advisory_id -> Advisory
         self.adv_by_pkg = {}       # package -> [advisory ids]
         self.hits = {}             # package -> {version -> [advisory ids whose ranges hold it]}
+        # The same by the text a version was released as. A crane version key is a long
+        # nested tuple and Python does not keep a tuple's hash, so hot scans look up by
+        # text (strings keep their hash). The id lists are shared with `hits`.
+        self.by_text = {}          # package -> {text as released -> that text object}
+        self.hits_t = {}           # package -> {text as released -> [advisory ids]}
         # dep -> {package -> {adv_id -> opened_day}}. An open exposure's version is the
         # deployment's current text for the package; its fix-by follows from opened_day
         # and the advisory's severity, which never changes (§9).
         self.open = {d: {} for d in self.deployments}
-        # dep -> [(closed_day, opened_day, package, adv_id)], closed exposures in the order
-        # they closed (so by closed_day), and the closed days alone for bisect.
-        self.ended = {d: [] for d in self.deployments}
-        self.ended_days = {d: [] for d in self.deployments}
+        # dep -> closed exposures (history.Closed), by advisory and package index
+        self.closed = {d: Closed() for d in self.deployments}
+        self.adv_list = []         # advisory index -> advisory id
+        self.adv_pos = {}          # advisory id -> index
+        self.pkg_list = []         # package index -> (eco, package)
+        self.pkg_pos = {}
         self.plans = {}            # day -> plan json
         self.summary_cache = None  # GET /summary answer; cleared by every write (service.execute)
         self.past_summaries = OrderedDict()   # as_of day < max_day -> answer (cannot change)
-        self.idem = {}             # (caller, key) -> (method, path, canon body, status, body)
+        self.idem = {}             # (caller, key) -> (method, path, digest of canon body, status, text)
 
     # ---- callers -------------------------------------------------------------
     def _set_token(self, caller, token):
@@ -223,14 +253,23 @@ class State:
     # ---- feed ----------------------------------------------------------------
     def add_release(self, args):
         pkg, ver = args["package"], args["version"]
+        pkg = self.pkg_key.setdefault(pkg, pkg)
         texts = self.release_text.setdefault(pkg, {})
         if ver in texts:
             raise Refusal(409, "already_released", "release already published")
         texts[ver] = args["text"]
+        self.by_text.setdefault(pkg, {})[args["text"]] = args["text"]
         lst = self.releases.setdefault(pkg, [])
         lst.insert(bisect_left(lst, ver), ver)
         if args["requires"]:
             self.requires.setdefault(pkg, {})[ver] = args["requires"]
+            for req_pkg, (intro, fixed) in args["requires"]:
+                bounds = self.req_bounds.setdefault(req_pkg, [])
+                for b in (intro, fixed):
+                    if b is not None:
+                        i = bisect_left(bounds, b)
+                        if i == len(bounds) or bounds[i] != b:
+                            bounds.insert(i, b)
         return 201, {"release": {"ecosystem": pkg[0], "package": pkg[1],
                                  "version": args["text"], "day": args["day"],
                                  "requires": args["raw_requires"]}}
@@ -271,6 +310,8 @@ class State:
         adv = Advisory(args["advisory_id"], args["package"], args["ranges"],
                        args["raw_ranges"], args["severity"], args["likelihood"], day)
         self.advisories[adv.id] = adv
+        self.adv_pos[adv.id] = len(self.adv_list)
+        self.adv_list.append(adv.id)
         self.adv_by_pkg.setdefault(adv.package, []).append(adv.id)
         for v, ids in self.hits.get(adv.package, {}).items():
             if contains(adv.ranges, v):
@@ -291,40 +332,59 @@ class State:
     # ---- scanner / ops on deployments ----------------------------------------
     def _close(self, dep_id, pkg, advs, day):
         """Record exposures of dep on pkg that stop holding on `day`."""
-        ended, days = self.ended[dep_id], self.ended_days[dep_id]
-        for adv_id, opened in advs.items():
-            if opened < day:   # one opened and closed on the same day was never open at a day's end
-                ended.append((day, opened, pkg, adv_id))
-                days.append(day)
+        closed = self.closed[dep_id]
+        p = self.pkg_pos.get(pkg)
+        if p is None:
+            p = self.pkg_pos[pkg] = len(self.pkg_list)
+            self.pkg_list.append(pkg)
+        pos = self.adv_pos
+        # one opened and closed on the same day was never open at a day's end
+        closed.add_many(day, [(opened, pos[a]) for a, opened in advs.items() if opened < day], p)
 
     def scan(self, dep_id, args):
+        # the history keeps every scan: reuse the release's key and text objects
+        new, texts, as_released = {}, {}, {}
+        by_text, release_text = self.by_text, self.release_text
         for pkg, (ver, text) in args["packages"].items():
-            if not self.is_released(pkg, ver):
-                raise Refusal(409, "unknown_release", f"{pkg[1]} {text} is not released")
+            released = by_text.get(pkg, {}).get(text)     # spelled as released
+            if released is None:
+                released = release_text.get(pkg, {}).get(ver)   # spelled another way
+                if released is None:
+                    raise Refusal(409, "unknown_release", f"{pkg[1]} {text} is not released")
+            pkg = self.pkg_key[pkg]
+            new[pkg] = ver
+            texts[pkg] = released if released == text else text
+            as_released[pkg] = released
         dep = self.deployments[dep_id]
         day = args["day"]
-        new = {pkg: kt[0] for pkg, kt in args["packages"].items()}
-        texts = {pkg: kt[1] for pkg, kt in args["packages"].items()}
         open_dep = self.open[dep_id]
         for pkg in dep.packages.keys() - new.keys():      # no longer runs it
             gone = open_dep.pop(pkg, None)
             if gone:
                 self._close(dep_id, pkg, gone, day)
+        hits_t = self.hits_t
         for pkg, ver in new.items():
-            if dep.packages.get(pkg) == ver:
+            old = dep.packages.get(pkg)
+            if old is ver or old == ver:
                 continue    # the same version (perhaps spelled differently): same exposures
-            holding = self.advisories_holding(pkg, ver)
+            released = as_released[pkg]
+            holding = hits_t.get(pkg, {}).get(released)
+            if holding is None:
+                holding = hits_t.setdefault(pkg, {})[released] = self.advisories_holding(pkg, ver)
             current = open_dep.get(pkg)
             if not holding:
                 if current:
                     self._close(dep_id, pkg, open_dep.pop(pkg), day)
                 continue
+            fresh = dict.fromkeys(holding, day)
             if current:     # still held: the exposure stays open with its opened_day
-                self._close(dep_id, pkg, {a: o for a, o in current.items() if a not in holding},
-                            day)
-                open_dep[pkg] = {a: current.get(a, day) for a in holding}
-            else:
-                open_dep[pkg] = dict.fromkeys(holding, day)
+                gone = current.keys() - fresh.keys()
+                fresh.update(current)
+                if gone:
+                    for a in gone:
+                        del fresh[a]
+                    self._close(dep_id, pkg, {a: current[a] for a in gone}, day)
+            open_dep[pkg] = fresh
         last = dep.current_scan()
         if last.packages == new and last.texts == texts:
             new, texts = last.packages, last.texts       # share an unchanged report
@@ -336,7 +396,7 @@ class State:
         dep.last_scan_day = day
         dep.scan_days.append(day)
         dep.scans.append(record)
-        return 200, {"deployment": dep.to_json()}
+        return 200, Reply(dep)
 
     def advisories_holding(self, pkg, ver):
         """Ids of the advisories of pkg whose ranges hold ver (cached per version)."""
@@ -389,11 +449,11 @@ class State:
                 if x is None or opened <= x:
                     items.append((adv_id, pkg, opened))
         if x is not None:
-            ended = self.ended[dep_id]
-            for i in range(bisect_right(self.ended_days[dep_id], x), len(ended)):
-                _closed, opened, pkg, adv_id = ended[i]
-                if opened <= x:
-                    items.append((adv_id, pkg, opened))
+            rows = self.closed[dep_id].open_at(x)
+            if rows is not None:
+                advs, pkgs = self.adv_list, self.pkg_list
+                for _c, opened, a, p in rows.tolist():
+                    items.append((advs[a], pkgs[p], opened))
         items.sort()
         return items
 
@@ -455,19 +515,41 @@ class State:
     def _summary(self, as_of):
         d = self.max_day if as_of is None else as_of
         total = overdue = exploited = risk = 0
+        if as_of is not None and self.adv_list:
+            sev = np.array([self.advisories[a].severity for a in self.adv_list], dtype=np.int64)
+            expl = np.array([self.advisories[a].exploited_day if
+                             self.advisories[a].exploited_day is not None else d + 1
+                             for a in self.adv_list], dtype=np.int64)
+            fix_days = fix_by_days(sev)
         for dep_id in self.dep_order:
             dep = self.deployments[dep_id]
             crit = dep.criticality if as_of is None else dep.attrs_at(as_of)[0]
-            for adv_id, _pkg, opened in self.open_at(dep_id, as_of):
-                adv = self.advisories[adv_id]
-                total += 1
-                w = crit * adv.severity
-                if d > fix_by_for(opened, adv.severity):
-                    overdue += 1
-                    w *= 5
-                if adv.exploited_day is not None and adv.exploited_day <= d:
-                    exploited += 1
-                    w *= 10
-                risk += w
+            for advs in self.open[dep_id].values():
+                for adv_id, opened in advs.items():
+                    if opened > d:
+                        continue
+                    adv = self.advisories[adv_id]
+                    total += 1
+                    w = crit * adv.severity
+                    if d > fix_by_for(opened, adv.severity):
+                        overdue += 1
+                        w *= 5
+                    if adv.exploited_day is not None and adv.exploited_day <= d:
+                        exploited += 1
+                        w *= 10
+                    risk += w
+            if as_of is None:
+                continue
+            rows = self.closed[dep_id].open_at(as_of)
+            if rows is None or not len(rows):
+                continue
+            a = rows[:, 2]
+            late = d > rows[:, 1].astype(np.int64) + fix_days[a]
+            hot = expl[a] <= d
+            w = crit * sev[a] * np.where(late, 5, 1) * np.where(hot, 10, 1)
+            total += len(rows)
+            overdue += int(late.sum())
+            exploited += int(hot.sum())
+            risk += int(w.sum())
         return {"day": d, "open_exposures": total, "overdue": overdue,
                 "exploited_open": exploited, "risk": risk}

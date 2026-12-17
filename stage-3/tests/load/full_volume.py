@@ -3,7 +3,7 @@ env: EXPOSURE_URL (default http://localhost:18200), CONTAINER (default builder-s
 ECO=crane makes every package crane with long versions near the 64-character limit."""
 import httpx, time, random, sys, json, subprocess, os
 from concurrent.futures import ThreadPoolExecutor
-U=os.environ.get("EXPOSURE_URL","http://localhost:18200"); CT=os.environ.get("CONTAINER","builder-s2"); ECO=os.environ.get("ECO","plain"); shape=sys.argv[1]; days=int(sys.argv[2])
+U=os.environ.get("EXPOSURE_URL","http://localhost:18200"); CT=os.environ.get("CONTAINER","builder-s3"); ECO=os.environ.get("ECO","plain"); shape=sys.argv[1]; days=int(sys.argv[2])
 rnd=random.Random(7)
 c=httpx.Client(base_url=U, timeout=30)
 teams=[{"team_id":f"team{i:02d}","token":f"tk{i}"} for i in range(20)]
@@ -56,9 +56,25 @@ for day in range(days):
 print("days done %.1fs"%(time.time()-t))
 s=c.get("/summary",headers={"Authorization":"Bearer o"}).json(); print(s)
 doc=timed("export", lambda: c.get("/_test/export")); print("export bytes", len(doc.content))
-timed("import", lambda: c.post("/_test/import", content=doc.content))
+def mem():
+    return subprocess.run(["docker","stats","--no-stream","--format","{{.MemUsage}}",CT],capture_output=True,text=True).stdout.strip()
+for i in range(int(os.environ.get("IMPORTS","1"))):
+    t1=time.time(); r=c.post("/_test/import", content=doc.content); dt=time.time()-t1
+    worst["import"]=max(worst.get("import",0),dt)
+    print("import", i+1, r.status_code, "%.2fs"%dt, mem(), flush=True)
+H={"Authorization":"Bearer o"}
+def past(x):
+    timed("as_of summary", lambda: c.get("/summary",params={"as_of":str(x)},headers=H))
+    timed("as_of exposures", lambda: c.get("/exposures",params={"as_of":str(x),"limit":500},headers=H))
+    timed("as_of deployment", lambda: c.get("/deployments/dep007",params={"as_of":str(x)},headers=H))
+for x in list(range(0,days,max(1,days//12)))+[days-1]: past(x)
+def flight(i):
+    x=rnd.randrange(days); cl=clients[i%8]
+    t1=time.time(); cl.get(["/summary","/exposures","/deployments/dep%03d"%(i%300)][i%3],params={"as_of":str(x)},headers=H); return time.time()-t1
+with ThreadPoolExecutor(50) as fl: lat=sorted(fl.map(flight, range(500)))
+print("as_of 500 reads, 50 in flight: max %.3fs p50 %.3fs"%(lat[-1],lat[250]))
 print({k:round(v,3) for k,v in worst.items()})
-print(subprocess.run(["docker","stats","--no-stream","--format","{{.MemUsage}}",CT],capture_output=True,text=True).stdout)
+print(mem())
 t=time.time(); subprocess.run(["docker","restart","-t","0",CT],capture_output=True)
 while True:
     try:

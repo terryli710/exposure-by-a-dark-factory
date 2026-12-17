@@ -7,10 +7,12 @@ on that pair (closes it).
 
 Slots (stage 2, ruling Q4): upgrades of a non-plain package to the same version
 share one slot; each plain upgrade is its own slot. Candidates are grouped into
-units (one slot each), ranked by the summed benefit, and taken while slots are
-left. A unit always fits in one slot, so the plan is short of `slots` only when
-every candidate is on it (rule 4). Remaining candidates whose chosen version is
-already a chosen unit's target join that unit at no slot cost.
+units by their best version, ranked by the summed benefit, and placed while slots
+are left. With requirements (stage 3, rulings P2/P3) an upgrade may need other
+upgrades of the same deployment with it, so each pair is placed through
+rule3.DepSearch, which adds only sets rule 3 allows. Then zero-cost joins, then a
+completion pass for rule 4 (`_complete`): while slots are left, every candidate
+pair not on the plan is searched for any allowed set that closes an exposure.
 
 Each pair is valued over a horizon of D = gap + LOOKAHEAD days, where gap is the
 number of days to the deployment's next window that is not frozen: the weight an upgrade removes
@@ -23,8 +25,10 @@ When every candidate fits and slots are left over, the spare slots move packages
 of deployments in window to the newest release that no advisory holds
 (prevention: an advisory published later cannot open an exposure that waits for
 the deployment's next window). These come after all candidates, so they never
-displace an upgrade that closes an exposure (rule 4), and they obey rule 3.
+displace an upgrade that closes an exposure (rule 4), and they obey rule 3 (each
+is added alone, only when its requirement checks hold with the plan).
 """
+import time
 from bisect import bisect_left, bisect_right
 
 import numpy as np
@@ -186,11 +190,12 @@ def _candidates(state, day):
 
 
 
-# Search budgets (rule3.DepSearch nodes). See DECISIONS.md "Rule 4" for what happens
-# when one runs out.
+# Search limits. They only protect the one-second limit on POST /plans; see
+# DECISIONS.md "Rule 4" for the plan when one stops a search.
 TRY_VERSIONS = 3          # best versions of a pair tried in the ranked phase
 PLACE_NODES = 2000        # nodes for placing one pair in the ranked and join phases
-COMPLETE_NODES = 200000   # nodes for the rule-4 completion of one plan
+RANKED_SECONDS = 0.25     # ranked phase and joins end this long after the plan started
+COMPLETE_SECONDS = 0.55   # the rule-4 completion ends this long after the plan started
 
 
 def _version_order(masked):
@@ -207,6 +212,7 @@ class _Planner:
         self.slots = slots
         self.build = Build(state, slots)
         self.searches = {}
+        self.start = time.monotonic()
 
     def search_for(self, dep):
         s = self.searches.get(dep.id)
@@ -222,6 +228,9 @@ class _Planner:
         """Add the first allowed set moving pkg to one of `versions`; True when added."""
         build = self.build
         build.nodes, build.limit = 0, nodes
+        build.deadline = self.start + RANKED_SECONDS
+        if time.monotonic() > build.deadline:
+            return False
         try:
             got = self.search_for(dep).find(pkg, versions, max_cost)
         except Exhausted:
@@ -238,8 +247,10 @@ def plan(state, day, slots):
     any allowed set that closes an open exposure the plan leaves open."""
     if slots == 0:
         return []
+    start = time.monotonic()
     pairs = _candidates(state, day)
     p = _Planner(state, day, slots)
+    p.start = start
     orders = [_version_order(masked) for _dep, _pkg, _before, masked, _start in pairs]
     _ranked(p, pairs, orders)
     _joins(p, pairs, orders)
@@ -302,7 +313,8 @@ def _complete(p, pairs, orders):
     any allowed set that closes one. A pair found without such a set stays without
     one when more upgrades are added (DECISIONS.md), so one pass is enough."""
     build = p.build
-    build.nodes, build.limit = 0, COMPLETE_NODES
+    build.nodes, build.limit = 0, float("inf")
+    build.deadline = p.start + COMPLETE_SECONDS
     try:
         for (dep, pkg, _before, _masked, start), order in zip(pairs, orders):
             room = p.slots - build.used

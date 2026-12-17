@@ -128,6 +128,24 @@ def _api_world(c):
     adv(c, "A1", "libz", "2.0.0", severity=90)
 
 
+def test_spec_example_libz_api_worker(c):
+    """The worked example of stage 3 "Plans", word for word."""
+    every_day(c)
+    for v in ("1.0.0", "1.1.0", "2.0.0"):
+        rel(c, "libz", v)
+    for p in ("api", "worker"):
+        rel(c, p, "1.0.0", [req("libz", None, "1.1.0")])
+    rel(c, "api", "2.0.0", [req("libz", "1.1.0", None)])
+    rel(c, "worker", "2.0.0", [req("libz", "1.1.0", "2.0.0")])
+    scan(c, "d1", [("libz", "1.0.0"), ("api", "1.0.0"), ("worker", "1.0.0")])
+    adv(c, "A1", "libz", "1.1.0", severity=70)
+    assert plan(c, 1, 3) == [("d1", "api", "2.0.0"), ("d1", "libz", "1.1.0"),
+                             ("d1", "worker", "2.0.0")]
+    assert plan(c, 2, 2) == []
+    ex = get(c, "/exposures", "tok-ops").json()["exposures"]
+    assert [e["via"] for e in ex] == [["api", "worker"]]
+
+
 def test_rule3_requirement_on_the_upgraded_package(c):
     _api_world(c)
     # one plain slot: libz alone breaks api's requirement, so nothing is allowed
@@ -324,3 +342,54 @@ def test_stage2_import_replays_old_responses(c):
     a = answers["posts"][0]
     r = post(c, a["path"], a["body"], a["token"], key=a["key"])
     assert (r.status_code, r.json()) == (a["status"], a["response"])
+
+
+# ---- N2 import speed: regressions for the faster replay ------------------------------
+def test_repeated_scan_key_answers_as_first_time_also_after_import(c):
+    """Scan answers are encoded only when their key comes again (state.Reply)."""
+    assert rel(c, "libz", "1.0.0").status_code == 201
+    assert rel(c, "libz", "1.1.0").status_code == 201
+    body = {"day": 1, "packages": [{"package": "libz", "version": "1.0.0"}]}
+    first = post(c, "/deployments/d1/scans", body, "tok-scan", key="s-one")
+    assert first.status_code == 200
+    assert post(c, "/deployments/d1/changes", {"day": 2, "criticality": 5, "windows": [1]},
+                "tok-ops").status_code == 200
+    assert scan(c, "d1", [("libz", "1.1.0")], day=3).status_code == 200
+    again = post(c, "/deployments/d1/scans", body, "tok-scan", key="s-one")
+    assert (again.status_code, again.json()) == (200, first.json())
+    assert first.json()["deployment"]["criticality"] == 3
+    other = dict(body, day=4)
+    assert code(post(c, "/deployments/d1/scans", other, "tok-scan", key="s-one")) \
+        == "idempotency_key_reuse"
+    doc = c.get("/_test/export").text
+    assert c.post("/_test/import", content=doc).status_code == 204
+    again = post(c, "/deployments/d1/scans", body, "tok-scan", key="s-one")
+    assert (again.status_code, again.json()) == (200, first.json())
+    assert code(post(c, "/deployments/d1/scans", other, "tok-scan", key="s-one")) \
+        == "idempotency_key_reuse"
+
+
+def test_scan_spelled_unlike_the_release_finds_it_and_its_exposures(c):
+    """Scans look releases up by the text as released first, then by version key."""
+    assert rel(c, "yamlp", "6.0", eco="heron").status_code == 201
+    assert post(c, "/advisories", {"advisory_id": "A-h", "ecosystem": "heron",
+                                   "package": "yamlp", "severity": 50, "likelihood": 1,
+                                   "day": 0, "ranges": [{"introduced": None, "fixed": "6.1"}]},
+                "tok-feed").status_code == 201
+    body = {"day": 0, "packages": [{"ecosystem": "heron", "package": "yamlp",
+                                    "version": "6.0.0"}]}
+    r = post(c, "/deployments/d1/scans", body, "tok-scan")
+    assert r.status_code == 200
+    assert r.json()["deployment"]["packages"][0]["version"] == "6.0.0"
+    ex = get(c, "/exposures", "tok-ops").json()["exposures"]
+    assert [(e["advisory_id"], e["version"]) for e in ex] == [("A-h", "6.0.0")]
+    body["packages"][0]["version"] = "6.0.1"
+    assert code(post(c, "/deployments/d1/scans", body, "tok-scan")) == "unknown_release"
+
+
+def test_scan_entry_with_odd_ecosystem_is_422(c):
+    assert rel(c, "libz", "1.0.0").status_code == 201
+    for eco in ([], {}, ["plain"], 3, None, "PLAIN"):
+        body = {"day": 0, "packages": [{"ecosystem": eco, "package": "libz",
+                                        "version": "1.0.0"}]}
+        assert post(c, "/deployments/d1/scans", body, "tok-scan").status_code == 422, eco

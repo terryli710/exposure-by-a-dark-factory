@@ -4,6 +4,9 @@ Each parser takes the decoded JSON body and returns validated arguments, or
 raises Invalid. Parsers are pure, so the log can re-derive arguments on replay.
 """
 from . import validate as v
+from .versions import ECOSYSTEMS
+
+_ECOSYSTEMS = frozenset(ECOSYSTEMS)
 
 
 def reset_body(body):
@@ -153,8 +156,14 @@ def scan(body):
         raise v.Invalid("packages must be a list")
     pkgs = {}
     for p in body["packages"]:
-        v.obj(p, ("package", "version"), ("ecosystem",))
-        pkg = _package(p)
+        # the common shape first (a hot quarter replays over a million entries on import);
+        # anything else goes through the general checks, which raise the refusal
+        if type(p) is dict and len(p) == 3 and "ecosystem" in p and "package" in p \
+                and "version" in p and type(p["ecosystem"]) is str and p["ecosystem"] in _ECOSYSTEMS:
+            pkg = (p["ecosystem"], v.package(p["package"]))
+        else:
+            v.obj(p, ("package", "version"), ("ecosystem",))
+            pkg = _package(p)
         ver = v.version(pkg[0], p["version"])
         if pkg in pkgs:
             raise v.Invalid("package listed twice")

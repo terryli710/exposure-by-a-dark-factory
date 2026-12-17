@@ -20,8 +20,12 @@ adds upgrades a violated requirement forces:
 Every allowed set containing the target contains the upgrades this forcing finds
 on the path that follows it, so the search is complete (DECISIONS.md, "Rule 4").
 Versions of one package that behave alike for every check (same requirements,
-same membership in every range on it, same slot cost) are tried once.
+between the same bounds of every range any release requires of the package, same
+slot cost) are tried once: one can replace the other in any allowed set.
+The search stops (Exhausted) at Build.deadline (time.monotonic), which protects the
+one-second limit; see DECISIONS.md "Rule 4" for what the plan is then.
 """
+import time
 from bisect import bisect_left, bisect_right
 
 
@@ -47,7 +51,8 @@ class Build:
         self.units = set()   # (package, version) of non-plain upgrades in the plan
         self.used = 0
         self.nodes = 0
-        self.limit = 0
+        self.limit = float("inf")      # nodes allowed for the current call
+        self.deadline = float("inf")   # time.monotonic() at which every search stops
 
     def taken(self, dep_id, pkg):
         return pkg in self.assign.get(dep_id, ())
@@ -133,7 +138,8 @@ class DepSearch:
     def _dfs(self, a, max_cost):
         build = self.build
         build.nodes += 1
-        if build.nodes > build.limit:
+        if build.nodes > build.limit or (
+                build.nodes & 31 == 0 and time.monotonic() > build.deadline):
             raise Exhausted()
         if self._new_cost(a) > max_cost:
             return None
@@ -183,12 +189,12 @@ class DepSearch:
         """One version per class that the checks cannot tell apart (the first of each
         class in the given order)."""
         seen = set()
-        stays = [r for x, r in self.incoming.get(y, ()) if x not in a]
+        bounds = self.st.req_bounds.get(y, ())
         plain = y[0] == "plain"
         units = self.build.units
         for v in versions:
             zero = not plain and (y, v) in units      # joins a slot the plan already takes
-            sig = (self.st.requirements(y, v), tuple(in_range(r, v) for r in stays), zero)
+            sig = (self.st.requirements(y, v), bisect_right(bounds, v), zero)
             if sig not in seen:
                 seen.add(sig)
                 yield v

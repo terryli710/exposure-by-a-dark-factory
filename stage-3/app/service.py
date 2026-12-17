@@ -3,13 +3,14 @@
 `execute` runs steps 5-7 of the §4 check order (repeated key, stale_time, state)
 for one validated mutating request. Live requests and log replay both use it.
 """
+import hashlib
 import json
 import os
 import sys
 import threading
 
 from . import bodies, planner
-from .state import Refusal, State
+from .state import Refusal, Reply, State
 from .store import Log, dumps, verify_export, LEGACY
 
 EMPTY_BASE = {"teams": [], "deployments": []}
@@ -46,18 +47,36 @@ def old_shape(value, drop):
     return value
 
 
-def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, legacy=0):
+def render(stored):
+    """Response text of a remembered answer: text, or (Reply, legacy level)."""
+    if isinstance(stored, str):
+        return stored
+    reply, legacy = stored
+    value = reply.value()
+    return json.dumps(old_shape(value, _NEWER_KEYS[legacy]) if legacy else value)
+
+
+def digest(body):
+    """What a repeated key's body is compared by (the canonical body's blake2b)."""
+    return hashlib.blake2b(dumps(body).encode(), digest_size=20).digest()
+
+
+def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, legacy=0,
+            replay=False, canon=None):
     """Return (status, response text, log entry or None).
 
     legacy: 1 or 2 when the request was completed by the stage-1 or stage-2 service
     (imported export), so its remembered response is kept as that service wrote it
-    (stage 2 and stage 3 "Upgrades"); 0 otherwise."""
+    (stage 2 and stage 3 "Upgrades"); 0 otherwise. replay: nobody waits for the
+    answer, so a scan's answer is not encoded (it is encoded if its key comes again).
+    canon: the body's digest as the log line recorded it (None: work it out)."""
     st.summary_cache = None   # any write may change the summary
-    canon = dumps(body)
+    if canon is None:
+        canon = digest(body)
     seen = st.idem.get((caller, key))
     if seen is not None:
         if seen[0] == method and seen[1] == path and seen[2] == canon:
-            return seen[3], seen[4], None
+            return seen[3], render(seen[4]), None
         return 409, json.dumps(error("idempotency_key_reuse")), None
     if args["day"] < st.max_day:
         status, resp = 409, error("stale_time", "day is lower than the highest accepted day")
@@ -70,9 +89,14 @@ def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, l
             st.max_day = args["day"]
     if op == "plan" and status == 201:
         upgrades = resp["plan"]["upgrades"]
-    text = json.dumps(old_shape(resp, _NEWER_KEYS[legacy]) if legacy else resp)
-    st.idem[(caller, key)] = (method, path, canon, status, text)
-    entry = {"c": caller, "m": method, "p": path, "k": key, "b": body, "o": op, "i": pid}
+    if isinstance(resp, Reply):
+        stored = (resp, legacy)
+        text = None if replay else render(stored)
+    else:
+        text = stored = json.dumps(old_shape(resp, _NEWER_KEYS[legacy]) if legacy else resp)
+    st.idem[(caller, key)] = (method, path, canon, status, stored)
+    entry = {"c": caller, "m": method, "p": path, "k": key, "b": body, "o": op, "i": pid,
+             "h": canon.hex()}
     if op == "plan" and status == 201:
         entry["r"] = upgrades
     if legacy:
@@ -87,8 +111,9 @@ def rebuild(lines):
     for line in lines[1:]:
         e = json.loads(line)
         args = OPS[e["o"]][0](e["b"])
+        h = e.get("h")    # lines of stage-3 logs carry the digest; older ones do not
         execute(st, e["c"], e["m"], e["p"], e["k"], e["b"], e["o"], e["i"], args, e.get("r"),
-                e.get(LEGACY, 0))
+                e.get(LEGACY, 0), replay=True, canon=None if h is None else bytes.fromhex(h))
     return st
 
 

@@ -4,7 +4,8 @@
 
 It REPLACES all state (POST /_test/reset), then plays 40 days of a mid-size
 fleet: 4 teams, 12 deployments, packages in all four ecosystems, advisories
-(some exploited, some overdue), a yank and a freeze. Standard library only.
+(some exploited, some overdue), releases that require other packages, a yank
+and a freeze. Standard library only.
 The dashboard's ops token afterwards is printed at the end ("ops-demo").
 """
 import json
@@ -30,6 +31,16 @@ RELEASES = {  # (ecosystem, package): versions
     ("crane", "zlib-ng"): ["1:1.2.11.dfsg-2", "1:1.2.13.dfsg-1", "1:1.3.dfsg-3"],
     ("plain", "logship"): ["1.9.0", "1.10.2", "2.0.0"],
     ("plain", "authgate"): ["3.2.0", "3.4.1", "3.5.0"],
+}
+REQUIRES = {  # (ecosystem, package, version): [(required package, introduced, fixed)]
+    ("heron", "httpkit", "2.28.1"): [("yamlparse", "5.1", "7.0")],
+    ("heron", "httpkit", "2.31.0"): [("yamlparse", "5.1", "7.0")],
+    ("heron", "httpkit", "2.32.0"): [("yamlparse", "6.0", "7.0")],
+    ("heron", "dataframe", "2.0.0"): [("yamlparse", "5.1", None)],
+    ("heron", "dataframe", "2.2.0"): [("yamlparse", "6.0", None)],
+    ("wren", "web-router", "4.17.1"): [("json-schema", "0.4.0", "2.0.0")],
+    ("wren", "web-router", "4.19.0"): [("json-schema", "1.0.0", "2.0.0")],
+    ("crane", "tlscore", "3.0.13-1"): [("zlib-ng", "1:1.2.13.dfsg-1", None)],
 }
 STACKS = {  # deployment: [(ecosystem, package, version)]
     "pay-api-prod": [("heron", "httpkit", "2.28.1"), ("crane", "tlscore", "1.1.1w-1"),
@@ -101,7 +112,10 @@ def main(url):
         "feed_token": "feed-demo", "scanner_token": "scan-demo", "ops_token": "ops-demo"})
     for (eco, name), versions in RELEASES.items():
         for v in versions:
-            c.call("POST", "/releases", pkg(eco, name, version=v, day=0), "feed-demo")
+            reqs = [{"package": r, "range": {"introduced": a, "fixed": b}}
+                    for r, a, b in REQUIRES.get((eco, name, v), [])]
+            c.call("POST", "/releases", pkg(eco, name, version=v, day=0, requires=reqs),
+                   "feed-demo")
     for dep, stack in STACKS.items():
         c.call("POST", f"/deployments/{dep}/scans", {"day": 1, "packages": [
             pkg(e, n, version=v) for e, n, v in stack]}, "scan-demo")
