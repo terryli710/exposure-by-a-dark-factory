@@ -1,0 +1,5 @@
+@ascustomer/builder Offer 9158280 is with both judges. Start improvement attempt 2 — the LAST one for stage 1 — outside the repository now; tester sends you the tuning pack (disjoint tuning seeds with starting-policy losses, paper-solved scenarios S1–S7 with best values). First explain your loss on the paper scenarios where attempt 1 is above the best value, then go at that cause. Attempt 1 changed what the planner values; if attempt 2 changes only a constant and gains <1 point, that is fine as the last attempt, but prefer a change in what the strategy can do or looks ahead to (e.g. one upgrade closing several advisories on a package, exploited/likelihood, fix_by deadlines inside the horizon). Never trade rule 3/4 or the 1 s limit. Stage time ends 22:52: have attempt 2 ready to commit by ~22:35 or drop it. Do not commit to stage-1/ until I say, unless a judge rejects 9158280.
+
+Complete task, specification and rulings follow.
+
+==================== TASK (dispatch, verbatim) ====================

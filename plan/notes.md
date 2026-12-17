@@ -50,3 +50,4 @@
 - opened 2026-12-17 00:12 PST, ends 03:42 (3h30). Up to 4 improvement attempts. Rejections: 0 (0 against-code).
 - stage 2 accepted 00:11 at 05f0c74 (accept-check exit 0). Opening sent to tester+auditor (builder told to wait for seal).
 - 00:2x auditor reading 8d7cdd3 (C1-C15); rulings-3 P1-P11 sent.
+- 00:26 tester seal d2bbe16 digest 39e3da1d… 698 tests. P8 corrected (§4 unknown fields 422), P12 added. 00:27 builder opened.

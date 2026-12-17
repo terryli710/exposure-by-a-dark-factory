@@ -29,3 +29,9 @@ Basis: auditor reading at 8d7cdd3 (audit/stage-3.md, C1–C15). Stage-1 rulings 
 **P10 (C10) starting policy ties.** The text orders sets only by "fewest upgrades". Any such set is valid. For measuring start_loss, tester fixes one documented tie-break (ASSUMPTION, measurement only): fewest extra slots, then the set whose upgrades sort first by (package, version order). Not a rejection ground.
 
 **P11 (C11–C15)** Confirmed: `via` is a list of bare package names in package order (no ecosystem); "the release of the version the deployment runs" is matched by version order (Q1); a read with `as_of` shows every accepted request with `day` ≤ `as_of` at the time of the read (later same-day requests included); the highest accepted day rises only with 200/201, is 0 after reset and the document's after an import; a scan that changes only `via` keeps the exposure (opened_day, fix_by unchanged).
+
+## Additions after tester's seal (d2bbe16)
+
+**P8 corrected (unknown keys in a requirement).** Relied on §4 (stage-1): "A request body, or an object inside it, with a field that is not named for it is `422 validation_failed`." A requirement entry is an object inside the body; its named fields are `package` and `range`. So an entry with any other key (incl. `ecosystem`) → 422. This replaces P8's "not a rejection ground either way". Tester may add these cases by a seal amendment (new digest, saying whether code had been seen).
+
+**P12 (tester's note to auditor) as_of and releases.** Relied on "shows the fleet as it stood at the end of that day, after every request whose day was at most as_of, and nothing later": as of a past day, requirements (hence top-level and `via`) come only from releases accepted with day ≤ as_of; requirements and history survive a kill (§ durability continues).
