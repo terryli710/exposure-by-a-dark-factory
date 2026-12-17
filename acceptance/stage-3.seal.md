@@ -1,8 +1,8 @@
 # Stage-3 acceptance suite — seal
 
-- Suite: `tester/stage-3/` (stage-1 and stage-2 tests stay in force, adapted to records with `requires` and `via`), 701 tests; 120 of them are new for stage 3: test_requires 61, test_asof 49, test_upgrade3 8, test_scale3 2, and 1 in test_restart.
+- Suite: `tester/stage-3/` (stage-1 and stage-2 tests stay in force, adapted to records with `requires` and `via`), 702 tests; 121 of them are new for stage 3: test_requires 61, test_asof 50, test_upgrade3 8, test_scale3 2, and 1 in test_restart.
 - Digest (SHA-256 of the file list):
-  `700c4704fdcb3e1a23d6a25bbd0dcd74f77e52d9b9f36e3eb49948be8603a42b` (amendment 3; the earlier digests are below)
+  `501caf681dac5711e5c4cd078a09de1552b8cd52aa02d88059057339726c894b` (amendment 4; the earlier digests are below)
   computed with `cd stage-3 && find . -type f -not -path "*/__pycache__/*" -not -path "*/.claude/*" | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`
 - Run: `run.sh <stage-folder>`. Group A runs the functional tests and the dashboard; group B runs restart and full size (scale, scale2, scale3). The suite has a 600 s watchdog.
 - Written from stage-3.md, rulings P1–P11 and the auditor's reading at 8d7cdd3. No code had been seen. I had not opened test/world_3.py or held.py.
@@ -60,7 +60,7 @@ Short names used below:
 | 58 | R test_rule4_frozen_and_out_of_window_contribute_no_set, test_worked_example_yanked_fix |
 | 60 | S3, both tests: every plan timed ≤ 1 s at full volume with up to 10 requirements per release; dense chain shape |
 | 61, 62 | old test_plans2, test_idempotency; R uses _ups on every plan |
-| 63 | A test_as_of_bounds_after_reset, test_history_matches_oracle_every_day |
+| 63 | A test_as_of_bounds_after_reset, test_history_matches_oracle_every_day, test_as_of_past_day_before_any_advisory |
 | 64 | A test_bad_as_of_is_422 (×33), test_repeated_as_of_is_422 |
 | 65 | A test_highest_day_rises_only_with_accepted_requests, test_as_of_bounds_after_reset |
 | 66, 67, 87 | A test_as_of_check_order |
@@ -118,3 +118,11 @@ Short names used below:
   - U3 test_import_small_stage2_export: the replay now uses each caller's newest token. A token that was later replaced correctly gets 401.
 - No test was weakened; every expected answer is unchanged.
 - New digest `700c4704fdcb3e1a23d6a25bbd0dcd74f77e52d9b9f36e3eb49948be8603a42b`; still 701 tests.
+
+## Amendment 4 (after code was seen: judging 14ac806 and reading auditor verdict 64fc3fa)
+- A hole: the suite missed the auditor's finding 1 on 14ac806. `GET /summary?as_of=<past day>` answered 500 while no advisory existed; my as_of tests always posted an advisory first, or used only day 0.
+- Added A test_as_of_past_day_before_any_advisory. It sends releases, a scan and a change on days 1–4 with no advisory, then reads `/summary`, `/exposures` (ops and team) and `/deployments/d1` with as_of 0–4. Every read must answer 200 with nothing open. It reads them again after an advisory arrives on day 5.
+- It enforces the sentence: "GET /exposures and GET /summary accept an as_of query parameter: a day, an integer from 0 to the highest accepted day".
+- Checked: it fails on 14ac806 (internal_error) and passes on aa61f7b, where all 50 test_asof tests pass.
+- No other test changed.
+- New digest `501caf681dac5711e5c4cd078a09de1552b8cd52aa02d88059057339726c894b`; 702 tests.
