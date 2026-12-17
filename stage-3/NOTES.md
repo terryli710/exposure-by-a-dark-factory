@@ -1,9 +1,11 @@
 # builder notes — stage 3
 
 State: stage 3 opened 00:12 (ends 03:42). stage-3/ = copy of accepted stage-2 05f0c74
-(commit dad0f78). Features + tests in 8c6d2d8. Next: docs, measurements, offer (~02:00).
+(commit dad0f78). Features + tests 8c6d2d8; N2 + history c03b652; docs/load scripts fbc2d67.
+Harness on fbc2d67 (checks/builder-s3-a): claimed stage 3. Then the singleton sweep in
+planner._complete. Doing: harness on that commit, then offer to lead (msg b93603f7).
 Simulator runner and the starting-policy stand-in (measurement only, outside the folder):
-run/builder/run3.py, run/builder/s3start (container builder-start, port 18203).
+run/builder/run3.py, run/builder/s3start (image builder-s3start).
 
 ## Stage-2 assumptions the stage-3 text no longer guarantees (each dealt with in 8c6d2d8)
 1. One upgrade is always allowed alone (rule 3 was windows, freezes, yanks, newer version).
@@ -39,8 +41,35 @@ run/builder/run3.py, run/builder/s3start (container builder-start, port 18203).
   the process exits.
 - The log only grows; import time grows with it.
 
-## Measurements (container --cpus 2 --memory 3g)
-- See DECISIONS.md "Stage 3 timing" for numbers.
+## Measurements (container --cpus 2 --memory 3g, machine load 4.5 from other seats)
+- Hot crane quarter, full volume (tests/load/full_volume.py hot 180, ECO=crane): 300
+  deployments x 30 packages, 54,000 scans, 3,000 releases, 600 advisories; export 205 MB.
+  - Import over HTTP: 6.35 / 6.19 / 6.12 s, against 8.90 / 8.93 / 8.73 s before the N2
+    changes (c03b652) on the same data. Restart to healthy 6.4 s.
+  - Memory after each import: 0.95 / 1.27 / 1.31 GiB; 1.03 GiB at the end.
+  - In-process rebuild of that log: 7.9 s -> 5.0 s (decode 0.5, body checks 0.8, digest
+    0.6, apply 3.0). Stage-3 logs carry the digest ("h"), so their replay skips the 0.6 s.
+  - Worst answers: scan 32 ms, plan 34 ms, summary 20 ms, export 0.53 s; as_of summary
+    51 ms, exposures 6 ms, deployment 2 ms. 500 as_of reads with 50 in flight: max 0.177 s,
+    p50 0.092 s.
+- N1 (tests/load/freezes_plan.py, FREEZES=40): 12,000 freezes on 300 deployments. Plan
+  0.099 / 0.002 (frozen day) / 0.071 s, against 0.117 s with none.
+- Adversarial requirement chains (tests/load/adversarial_plan.py, MODE dead/live/mixed):
+  plan 0.56-0.57 s, with the completion stopped by its deadline. mixed: the late singleton
+  is planned. See DECISIONS.md "Where rule 4 can still fail".
+- world_3 after the singleton sweep: seeds 1, 2, 3, 11 = 92.4M, 89.7M, 61.6M, 127.7M,
+  the same as before.
+- Kill during scans (tests/load/kill_scans.py): 873 answered, 0 mismatches after restart
+  (repeated keys and as_of reads).
+- world_3 (run/builder/run3.py, held.py), loss on seeds 1-11: mine 92.4M, 89.7M, 61.6M,
+  37.9M, 78.8M, 52.8M, 72.9M, 88.8M, 69.5M, 61.4M, 127.7M against the starting-policy
+  stand-in's 226.4M, 188.8M, 152.2M, 170.0M, 183.1M, 131.4M, 234.4M, 190.7M, 220.5M,
+  146.8M, 232.2M. Every audit None. Measured on 8c6d2d8; the N2 changes do not touch plans.
 
 ## Open items
-- none yet
+- Rule 4 can fail when the completion deadline stops a search, for a pair that needs a
+  multi-upgrade set (data built against the search only; not built). Next: arc
+  consistency on version domains per deployment.
+- N2: import 6.1-6.4 s, still above the 5 s asked for. Next: replay body checks in a
+  second process, or a state snapshot in the export.
+- N3 dashboard items not done in this revision.

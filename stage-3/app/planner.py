@@ -315,6 +315,24 @@ def _complete(p, pairs, orders):
     build = p.build
     build.nodes, build.limit = 0, float("inf")
     build.deadline = p.start + COMPLETE_SECONDS
+    # First the upgrades allowed alone (no search): a pair that needs no other upgrade is
+    # never left behind pairs whose searches are long.
+    for (dep, pkg, _before, _masked, start), order in zip(pairs, orders):
+        room = p.slots - build.used
+        if room <= 0 or time.monotonic() > build.deadline:
+            return
+        if build.taken(dep.id, pkg):
+            continue
+        s = p.search_for(dep)
+        rel = p.state.releases[pkg]
+        trial = dict(s.fixed)
+        for ver in s.distinct(pkg, (rel[start + int(i)] for i in order), s.fixed):
+            if build.cost({pkg: ver}) > room:
+                continue
+            trial[pkg] = ver
+            if s.violation(trial) is None:
+                p.add(dep, {pkg: ver})
+                break
     try:
         for (dep, pkg, _before, _masked, start), order in zip(pairs, orders):
             room = p.slots - build.used

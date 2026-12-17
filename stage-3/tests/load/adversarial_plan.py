@@ -3,6 +3,8 @@
 other packages in a 3-version window, so moving one package forces moves of the next
 ones in turn. MODE=dead: the last package's new releases need a package nobody runs,
 so no allowed set exists and every branch fails late. MODE=live: they do not.
+MODE=mixed: dead, and the last deployment also runs `solo`, whose exposure (lowest
+severity) one upgrade without requirements closes; rule 4 needs it on every plan.
     EXPOSURE_URL=http://localhost:18201 MODE=dead python adversarial_plan.py"""
 import os, time
 import httpx
@@ -27,16 +29,23 @@ for i, p in enumerate(P):
         reqs = []
         if k > 0:
             for j in range(1, 11):
-                if i == 29 and MODE == "dead" and j == 1:
+                if i == 29 and MODE in ("dead", "mixed") and j == 1:
                     reqs.append({"package": "ghost", "range": {"introduced": None, "fixed": None}})
                     continue
                 q = P[(i + j) % 30]
                 reqs.append({"package": q, "range": {"introduced": f"1.0.{k}",
                                                      "fixed": f"1.0.{k + 3}"}})
         post("/releases", {"package": p, "version": f"1.0.{k}", "day": 0, "requires": reqs}, "f")
+if MODE == "mixed":
+    for v in ("1.0.0", "1.0.1"):
+        post("/releases", {"package": "solo", "version": v, "day": 0}, "f")
 for d in deps:
+    extra = ["solo"] if MODE == "mixed" and d is deps[-1] else []
     post(f"/deployments/{d['deployment_id']}/scans",
-         {"day": 0, "packages": [{"package": p, "version": "1.0.0"} for p in P]}, "s")
+         {"day": 0, "packages": [{"package": p, "version": "1.0.0"} for p in P + extra]}, "s")
+if MODE == "mixed":
+    post("/advisories", {"advisory_id": "S1", "package": "solo", "severity": 1, "likelihood": 1,
+                         "day": 0, "ranges": [{"introduced": None, "fixed": "1.0.1"}]}, "f")
 for i, p in enumerate(P):
     post("/advisories", {"advisory_id": f"A{i}", "package": p, "severity": 50 + i,
                          "likelihood": 10, "day": 0,
@@ -44,5 +53,9 @@ for i, p in enumerate(P):
 for day, slots in ((1, 1000), (2, 18), (3, 1)):
     t = time.time()
     r = post("/plans", {"day": day, "slots": slots}, "o")
+    ups = r.json()["plan"]["upgrades"]
     print(MODE, "plan day", day, "slots", slots, "%.3fs" % (time.time() - t),
-          "upgrades", len(r.json()["plan"]["upgrades"]), flush=True)
+          "upgrades", len(ups), flush=True)
+    if MODE == "mixed":
+        assert [u["package"] for u in ups] == ["solo"], ups
+        break

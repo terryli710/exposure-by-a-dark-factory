@@ -59,8 +59,10 @@ Contradiction.
 1. Stage-2 ranking. Each pair tries its 3 best versions, with 2000 nodes each.
 2. Zero-cost joins.
 3. `_complete`, for rule 4. While slots are left, every candidate pair not on the plan (in
-   window, not frozen, with an allowed version that closes an exposure) is searched over all
-   its distinct versions with no node limit, and any allowed set that fits is added.
+   window, not frozen, with an allowed version that closes an exposure) is first checked
+   for a version that rule 3 allows alone (no search; about 20 us a pair). Then it is
+   searched over all its distinct versions with no node limit, and any allowed set that
+   fits is added.
 4. Preventive upgrades in spare slots. Each is added alone, and only when rule 3 holds.
 
 **Search limit, and what holds when it stops.** Nodes per placement are limited only in
@@ -80,14 +82,18 @@ ranked phases stop at 0.25 s).
     set needs 30 more). With 18 slots and 1 slot it is empty, which is right: a 30-upgrade
     set does not fit.
   Each plan took 0.56-0.57 s.
-- **Counterexample (rule 4 under the deadline).** Take the dead trap on most deployments,
-  plus one deployment, late in deployment order, with an exposure that a single upgrade
-  closes, ranked low. The ranked phase can run out of its 0.25 s before reaching that pair,
-  and the completion then spends its time on trap pairs. The plan can leave a slot unused
-  that the late pair could have taken. This needs data built against the search. Random
-  data at full volume finishes far below the deadline (NOTES.md). Next step: arc
-  consistency on each deployment's version domains (drop versions whose requirements no
-  reachable version satisfies) before searching, so a dead chain fails at once.
+  - MODE=mixed: dead, plus one late deployment with a low-ranked exposure that a single
+    upgrade closes. Its upgrade is on the plan (the singleton sweep checks every pair
+    before any search).
+- **Where rule 4 can still fail.** Take a pair that needs two or more upgrades together,
+  late in deployment order and ranked low, behind trap pairs whose searches use up both
+  deadlines. Its set could be missed while a slot is left. I have not built this case.
+  It needs data built against the search. Random data at full volume finishes the
+  completion far below the deadline (NOTES.md). Tried and dropped: branching on the
+  forced package with the fewest choices. The dead chain still ran to the deadline,
+  because the time goes to the 9,000 pairs, not to the depth of one search. Next step:
+  arc consistency on each deployment's version domains, shared between deployments that
+  run the same versions, so that a trap pair fails without a search.
 
 ## Reading the past: as_of (app/state.py, app/history.py, rulings P4-P6, P11, P12)
 - Validation order (P4). `as_of` is checked after token, caller, path id, limit and after.
