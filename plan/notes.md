@@ -60,3 +60,5 @@
 - 02:11 builder offer 14ac806 (F1 day positions; F2 exact completion via AC + bound + search, 0.8 s net). Sent to both judges.
 - lead check clean clone 14ac806: claimed stage 3 (checks/lead-s3-14ac806/report.json).
 - 02:17 auditor interim: 14ac806 REJECT, G1 rule-4 net hit on planted random CSP (csp4.py). Counted against-code #2 (2 of 2). Stage-3 rejections: 2. Same finding twice -> approach change (CDCL). Tester called off -> partial.
+- tester partial 14ac806: F1/F2 fixed, 701/701; second G1-class case trap_cyc.py (hard deployment starves easy pair). Passed to builder.
+- auditor 2nd reason on 14ac806 (ordinary data, regression of 7cefac5): GET /summary?as_of<highest with no advisory -> 500 (UnboundLocalError xi in state._summary). Builder addressed directly. 14ac806 rejection thus also rests on ordinary data.
