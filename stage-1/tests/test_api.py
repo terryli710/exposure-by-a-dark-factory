@@ -1,6 +1,7 @@
 """API tests against a running service: EXPOSURE_URL (default http://localhost:18200)."""
 import itertools
 import os
+import socket
 
 import httpx
 import pytest
@@ -37,6 +38,17 @@ def get(c, path, tok, **params):
     return c.get(path, params=params, headers={"Authorization": f"Bearer {tok}"})
 
 
+def raw_status(request_line, auth):
+    u = httpx.URL(URL)
+    with socket.create_connection((u.host, u.port or 80), timeout=10) as sock:
+        sock.sendall(f"{request_line} HTTP/1.1\r\nHost: x\r\nAuthorization: {auth}\r\n"
+                     f"Connection: close\r\n\r\n".encode("latin-1"))
+        data = b""
+        while chunk := sock.recv(65536):
+            data += chunk
+    return int(data.split(b" ", 2)[1])
+
+
 def code(r):
     return r.json()["error"]["code"]
 
@@ -50,6 +62,35 @@ def test_auth_and_permissions(c):
     assert get(c, "/deployments/zz", "tok-ops").status_code == 404
     r = post(c, "/releases", {"package": "libz", "version": "1.0.0", "day": 0}, "tok-scan")
     assert r.status_code == 403 and code(r) == "forbidden"
+
+
+def test_bearer_exact_r16(c):
+    """R16: exactly 'Bearer ' followed by the token; anything else is 401."""
+    for auth in ["bearer tok-ops", "BEARER tok-ops", "Bearer  tok-ops", "Bearertok-ops",
+                 "tok-ops", "Basic tok-ops"]:
+        r = c.get("/summary", headers={"Authorization": auth})
+        assert r.status_code == 401, auth
+        assert code(r) == "unauthenticated"
+    # httpx refuses to send these; write them on a raw socket
+    for auth in ["Bearer tok-ops ", "Bearer\ttok-ops", "Bearer "]:
+        assert raw_status("GET /summary", auth) == 401, repr(auth)
+    assert c.get("/summary", headers={"Authorization": "Bearer tok-ops"}).status_code == 200
+
+
+def test_summary_follows_writes(c):
+    """The summary answer is cached between writes; every write must refresh it."""
+    assert get(c, "/summary", "tok-ops").json()["open_exposures"] == 0
+    setup_libz(c)
+    adv = {"advisory_id": "A1", "package": "libz", "severity": 75, "likelihood": 10, "day": 1,
+           "ranges": [{"introduced": "1.0.0", "fixed": "1.2.0"}]}
+    assert post(c, "/advisories", adv, "tok-feed").status_code == 201
+    scan = {"day": 1, "packages": [{"package": "libz", "version": "1.0.0"}]}
+    assert post(c, "/deployments/d1/scans", scan, "tok-scan").status_code == 200
+    s1 = get(c, "/summary", "tok-ops").json()
+    assert s1["open_exposures"] == 1 and s1["exploited_open"] == 0
+    assert post(c, "/advisories/A1/exploited", {"day": 2}, "tok-feed").status_code == 200
+    s2 = get(c, "/summary", "tok-ops").json()
+    assert s2["exploited_open"] == 1 and s2["risk"] == 10 * s1["risk"] and s2["day"] == 2
 
 
 def test_validation(c):

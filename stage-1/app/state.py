@@ -118,6 +118,7 @@ class State:
         self.hits = {}             # package -> {version -> [advisory ids whose ranges hold it]}
         self.open = {d: {} for d in self.deployments}  # dep -> {package -> {adv_id -> Exposure}}
         self.plans = {}            # day -> plan json
+        self.summary_cache = None  # GET /summary answer; cleared by every write (service.execute)
         self.idem = {}             # (caller, key) -> (method, path, canon body, status, body)
 
     # ---- callers -------------------------------------------------------------
@@ -278,6 +279,11 @@ class State:
         return w
 
     def summary(self):
+        if self.summary_cache is None:
+            self.summary_cache = self._summary()
+        return dict(self.summary_cache)
+
+    def _summary(self):
         d = self.max_day
         total = overdue = exploited = risk = 0
         for dep_id, pkgs in self.open.items():

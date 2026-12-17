@@ -32,6 +32,7 @@ def error(code, message=None):
 
 def execute(st, caller, method, path, key, body, op, pid, args, recorded=None):
     """Return (status, response text, log entry or None)."""
+    st.summary_cache = None   # any write may change the summary
     canon = dumps(body)
     seen = st.idem.get((caller, key))
     if seen is not None:
@@ -84,9 +85,14 @@ class Service:
             status, text, entry = execute(self.state, caller, method, path, key, body,
                                           op, pid, args)
         except Exception:
-            # memory may be half-changed: restore it from what is stored
-            self.state = rebuild(self.log.lines)
-            return 422, json.dumps(error("validation_failed", "request could not be applied"))
+            # A fault of the service, not of the request: nothing was stored, but memory
+            # may be half-changed, so restore it from the log before answering (api -> 500).
+            try:
+                self.state = rebuild(self.log.lines)
+            except Exception:
+                sys.stderr.write("state could not be rebuilt from the log; stopping\n")
+                os._exit(1)
+            raise
         if entry is not None:
             try:
                 self.log.append(dumps(entry))

@@ -1,28 +1,42 @@
 # builder notes — stage 1
 
-State: first revision offered to lead (hash in the offer message / git log "stage-1: notes").
-Waiting for: tester/auditor verdicts via lead.
+State: fedf8af REJECTED (rejection 1 of stage 1: F1, R16 Bearer). Fix revision = commit
+"stage-1 fix: R16 exact Bearer ...", attempt-1 planner as a separate commit on top; the top
+hash is offered to lead. If attempt 1 is not the new best, revert the planner in a new commit.
+Waiting for: verdicts on the top hash. At most one more improvement attempt in stage 1
+(tuning pack from tester comes with it).
+
+## Fix request on fedf8af (lead fbb7807c + 3f2ce41e) and what was done
+- F1 (R16): app/api.py `_caller` accepts only `auth.startswith("Bearer ")`, token = the rest,
+  no strip, no case folding. Regression: tests/test_api.py::test_bearer_exact_r16 (lowercase,
+  upper case, two spaces, trailing space, tab, no space, "Bearer " alone → 401).
+- N2: input steps (path → 404, body/query → 422) turn their own failures into refusals;
+  any other exception is a service fault → 500 internal_error with the error shape. A fault
+  while applying a write rebuilds memory from the log (nothing was stored, key not
+  remembered); if the rebuild fails the process exits. Regression: tests/test_internal.py
+  (in-process, run inside the image).
+- N5: tests/__pycache__ .pyc removed from git; .gitignore covers __pycache__, .pytest_cache, .claude.
+- tests/load/concurrent.py renamed concurrent_load.py (it shadowed the stdlib `concurrent`).
+- N4 note: GET /summary is cached between writes (State.summary_cache, cleared by every
+  execute), so concurrent summaries no longer each walk all open exposures.
+  Regression: tests/test_api.py::test_summary_follows_writes.
 
 ## What was run (container builder-s1, --cpus 2 --memory 3g, port 18200)
-- `pytest stage-1/tests` (11 API tests): pass.
-- harness check on clean clone of 1bd6913: stage 1 pass 8/8 ("claimed stage: 1").
-- tests/load/kill_restart.py: SIGKILL during a stream of releases; every answered response
-  replays identically after restart, every unanswered key gets 201 (R19). bad=0.
-- tests/load/full_volume.py random 180 0.3: worst scan 21 ms, plan 19 ms, summary 3 ms,
-  exposures 2 ms, export 85 ms, import 1.5 s, 298 MiB, restart→healthy 2 s, summary equal after.
-- tests/load/full_volume.py hot 180 1.0 (one package with 2901 releases, all 600 advisories
-  on it with 10 ranges, all 300 deployments rescanned daily with all 30 packages changed,
-  ~54k scans): worst scan 25 ms, plan 15 ms, summary 13 ms, exposures 17 ms, export 0.23 s
-  (83 MB), import 6.4 s (limit 10 s; over half — adversarial shape), 554 MiB,
-  restart→healthy 6.3 s.
-- tests/load/concurrent.py (50 threads on the hot state): p99 0.36 s, max 0.37 s, 0 errors.
+- fix revision: pytest tests/test_api.py 13 passed; tests.test_internal 3 OK (in image);
+  R16 reproduction from the fix request → 401 for all four variants, 200 for exact;
+  kill_restart.py answered 2341, bad 0.
+- fedf8af (earlier): harness check pass 8/8 ("claimed stage: 1").
+- full_volume.py random 180 0.3: worst scan 21 ms, plan 19 ms, summary 3 ms, exposures 2 ms,
+  export 85 ms, import 1.5 s, 298 MiB, restart→healthy 2 s.
+- full_volume.py hot 180 1.0 (one package, 2901 releases, 600 advisories × 10 ranges, all
+  300 deployments rescanned daily): worst plan 15 ms, export 0.23 s, import 6.4 s (limit
+  10 s; over half — adversarial shape), 554 MiB.
+- concurrent_load.py (50 threads on the hot state): p99 0.36 s, max 0.37 s, 0 errors.
 
 ## Assumptions (beyond rulings)
-- Bearer scheme matched case-insensitively (RFC 7235), one or more spaces.
-- Query `deployment_id` checked after `limit`/`after` shape (422 before 404).
+- Query `deployment_id` checked after `limit`/`after` shape (422 before 404) — auditor: keep.
 - Unknown routes/methods → 404 not_found. HEAD treated as GET.
-- An unexpected exception while applying a request → state rebuilt from the log, 422.
-  A failed log write → process exits (memory no longer matches disk).
 
-## Open items
-- Import time on the adversarial hot shape is 6.4 s (> half of 10 s).
+## Open items / known notes
+- Import time on the adversarial hot shape is 6.4 s (> half of 10 s). Log only grows.
+- Global lock (N1): writes and reads serialise; measured max 0.37 s at 50 in flight.

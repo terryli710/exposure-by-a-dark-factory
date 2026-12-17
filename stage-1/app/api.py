@@ -1,13 +1,14 @@
 """HTTP routing: auth, permissions, path ids, bodies, in the §4 check order."""
 import json
 import re
+import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import bodies
 from . import validate as v
 from .service import OPS, error
 
-_BEARER = re.compile(r"[Bb][Ee][Aa][Rr][Ee][Rr] +(\S(?:.*\S)?)\s*")
+_BEARER_PREFIX = "Bearer "   # R16: exactly this prefix; the token is everything after it
 
 
 class Reply(Exception):
@@ -60,6 +61,16 @@ def parse_json(raw):
         fail(422, "validation_failed", "body is not valid JSON")
 
 
+def parse_body(name, body):
+    """Run the operation's body parser; any failure on this input is a 422 (§4)."""
+    try:
+        return OPS[name][0](body)
+    except v.Invalid as e:
+        fail(422, "validation_failed", str(e))
+    except Exception:
+        fail(422, "validation_failed", "body does not have the required shape")
+
+
 def _no_constant(name):
     raise ValueError(name)
 
@@ -71,12 +82,18 @@ def handle(svc, method, target, headers, raw):
     except Reply as r:
         return r.status, r.payload, r.text
     except Exception:
-        return 422, error("validation_failed", "request could not be read"), None
+        # Input is read only by the steps that turn their own failures into 404/422
+        # (path, body, query); anything left is a fault of the service, not of the request.
+        traceback.print_exc()
+        return 500, error("internal_error", "the service could not answer this request"), None
 
 
 def _handle(svc, method, target, headers, raw):
-    split = urlsplit(target)
-    parts = [unquote(p) for p in split.path.split("/")[1:]]
+    try:
+        split = urlsplit(target)
+        parts = [unquote(p) for p in split.path.split("/")[1:]]
+    except Exception:
+        fail(404, "not_found", "no such route")
     if parts and parts[-1] == "" and len(parts) > 1:
         parts = parts[:-1]
     if method == "HEAD":
@@ -106,10 +123,7 @@ def _handle(svc, method, target, headers, raw):
         if method == "GET":
             return _read(st, name, pid, caller, kind, split.query)
         body = parse_json(raw)
-        try:
-            args = OPS[name][0](body)
-        except v.Invalid as e:
-            fail(422, "validation_failed", str(e))
+        args = parse_body(name, body)
         key = _header(headers, "idempotency-key")
         if key is None or not 1 <= len(key) <= 200:
             fail(422, "validation_failed", "Idempotency-Key header of 1 to 200 characters required")
@@ -129,10 +143,12 @@ def _caller(st, headers):
     auth = _header(headers, "authorization")
     if auth is None:
         fail(401, "unauthenticated", "missing token")
-    m = _BEARER.fullmatch(auth.strip())
-    if not m or m.group(1) not in st.tokens:
+    if not auth.startswith(_BEARER_PREFIX):
+        fail(401, "unauthenticated", "Authorization must be 'Bearer <token>'")
+    token = auth[len(_BEARER_PREFIX):]
+    if token not in st.tokens:
         fail(401, "unauthenticated", "unknown token")
-    return st.tokens[m.group(1)]
+    return st.tokens[token]
 
 
 def _read(st, name, pid, caller, kind, query):
@@ -143,7 +159,10 @@ def _read(st, name, pid, caller, kind, query):
     if name == "summary":
         return 200, st.summary(), None
     # exposures
-    params = parse_qs(query, keep_blank_values=True)
+    try:
+        params = parse_qs(query, keep_blank_values=True)
+    except Exception:
+        fail(422, "validation_failed", "query string could not be read")
     one = {}
     for k in ("deployment_id", "limit", "after"):
         if k in params:
@@ -183,6 +202,8 @@ def _test(svc, method, parts, raw):
             bodies.reset_body(body)
         except v.Invalid as e:
             fail(422, "validation_failed", str(e))
+        except Exception:
+            fail(422, "validation_failed", "body does not have the required shape")
         with svc.lock:
             svc.reset(body)
         return 204, None, None
