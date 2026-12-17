@@ -34,3 +34,6 @@ Done: audit/stage-3.md marked (60,82,83,85 pending full3_14.out; 49,50,59,63,79 
 
 ## Stage 4 verdict sent (04:5x clock)
 - 4be71fa REJECT: KL1 only (csp4 5 30 90 25 50 5 -> 0.707 s, 0 upgrades; 7/24 grid). All else passed. Verdict commit 40f6446 (+ wording fix). Waiting for builder's next revision; then repeat KL1 first, oracle4 seeds, edges5, imp4, fullsize4, dashboard main task.
+
+## Stage 4, revision 2 (4ee6748) judged 06:2x
+- REJECT again on KL1 (csp4 grid 18/19/20 of 24 over three process starts, load 3.5-4.4; against-code 2 of 2). Rest passes. Verdict stage-4-4ee67480...md. Note: withdrawn count on the dashboard never shows. Containers removed.

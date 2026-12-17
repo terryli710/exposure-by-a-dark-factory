@@ -1,7 +1,7 @@
 import sys
 from playwright.sync_api import sync_playwright
 URL = sys.argv[1]; mode = sys.argv[2]
-OUT = '/w/result/audit/screens/stage-4/4be-' + mode + '-'
+OUT = '/w/result/audit/screens/stage-4/4ee-' + mode + '-'
 with sync_playwright() as p:
     b = p.chromium.launch()
     for name, w, h in (('phone', 375, 812), ('desk', 1280, 900)):
