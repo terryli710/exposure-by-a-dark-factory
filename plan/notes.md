@@ -71,3 +71,7 @@
 - 02:56 auditor ACCEPT f8e9ea4 (b687495) with KL1 (9 of 37 planted instances, K<=6). accept-check 3 f8e9ea4 exit 0. Waiting notes-only commit until 03:25; else accept f8e9ea4 and carry notes to stage 4.
 - 03:01 builder notes-only offer c609a23 (on f8e9ea4). Final; sent to both judges for diff recheck by 03:30.
 - lead check clean clone c609a23: claimed stage 3 (checks/lead-s3-c609a23/report.json).
+- tester ACCEPT c609a23 (4c173e6): 702/702, RUN.md all works, planner unchanged by diff reading; KL1 unchanged (load decides borderline: 7/100/10 hit net once).
+
+## Stage 4 (last)
+- stage 3 accepted 03:07 at c609a23 (accept-check exit 0). Opened stage 4 at 03:09, ends 07:09 (4h). Up to 4 improvement attempts. Rejections: 0 (0 against-code). Last stage: repair until accepted or 5 rejections.

@@ -1,0 +1,32 @@
+c609a234d67a3ea70132ff57ec023f4a44aba7cd
+
+Stage 3 accepted 2026-12-17 03:07 PST (opened 00:12).
+
+Evidence
+- tester ACCEPT c609a23: acceptance/verdicts/stage-3-c609a234d67a3ea70132ff57ec023f4a44aba7cd.md (commit 4c173e6). Sealed suite digest 501caf68… (amendment 4) 702/702; RUN.md word for word all works (pytest without numpy 43 passed; in-image unittest 14 OK); traps rechecked; diff vs f8e9ea4 read: planner behaviour unchanged.
+- auditor ACCEPT c609a23: audit/verdicts/stage-3-c609a234d67a3ea70132ff57ec023f4a44aba7cd.md (commit 31d57e3). 118/118 obligations with evidence; oracle/edges/kill/f1/trap3 equal; dashboard every state at 375/1280.
+- Also ACCEPT by both on f8e9ea4 (tester 3a84d05, auditor b687495); c609a23 = f8e9ea4 + notes-only commit.
+- lead check command on clean clone of c609a23: "claimed stage: 3 on the shipped checks" (checks/lead-s3-c609a23/report.json).
+- accept-check 3 c609a23… → "complete: stage 3 at c609a23…", exit 0.
+
+Revisions
+- aa61f7b REJECTED (tester): F1 days ≥ 2^31 stored as int32 → 500 on a closing scan (always rejects); F2 rule-4 completion deadline missed sets on trap data (against-code 1).
+- 14ac806 REJECTED (auditor): GET /summary?as_of=<past day> → 500 before any advisory (ordinary data, regression); G1 rule-4 net reached on planted random constraint instances (against-code 2).
+- f8e9ea4: conflict-learning completion (cdcl.py), cheap pass for every deployment first, as_of fix. ACCEPT by both with KL1.
+- c609a23: notes-only (RUN.md test command, own test on KL1, dead code, dashboard N3). ACCEPT by both.
+- Rejections in this stage: 2 (on data built against the code: 2 findings, F2 and G1; 14ac806 also rested on ordinary data).
+- Improvement attempts: none committed (prev2 measured a wash on tester's tuning set: mean 73.49 → 73.45, worst 59.1 → 58.3; time ran out for a slot-ranking variant).
+
+Decision quality (tester, 12 fresh quarters, 3 profiles × {default, largest} × 2, vs amended §14 start)
+- f8e9ea4 / c609a23: mean 70.0, worst 42.1; all 12 better than start. standard 56.3/65.7, shared 65.8/71.0, staggered 77.6/83.7 (default/largest). Worst: standard-default seed 490042679 (smallest start loss).
+- Paper scenarios U1–U4 all at best (100, 0, 190, 170 vs start 120, 50, 240, 505).
+- Builder's loss split (standard): 75–78% slot shortage, ~45% overdue weight → lever is which exposures get scarce slots.
+
+Known limits
+- KL1 (rule 4: "A plan's upgrades take fewer than `slots` slots only when no set of upgrades of one deployment, which rule 3 allows to be added to the plan together, would close an open exposure"). Data: planted random constraint instance, 1 deployment, 30 packages × 50–100 versions, K random requires per release (K 3–6), planted closing set of 11–18 upgrades, slots 1000. The plan stops at the 0.7 s net with 0 upgrades (rule 3 kept, every answer < 1 s): 9 of 37 auditor instances (V=50 K=3 seeds 3,13,15,16; K=4 seeds 13,15; K=6 seed 16; V=90 K=5 seed 5; V=100 K=3 seed 3); none with K ≥ 8; under load a borderline case (7/100/10) hit the net once. Command: python audit/tools/csp4.py http://127.0.0.1:<port> 3 30 50 25 50 3. Not seen on full-size random data or the simulator at largest size. Obligations 49, 50, 59. First work item of stage 4.
+Open notes (not findings), stage-4 items:
+- trap_cyc plan 0.70 s and a scan behind it 0.66 s (over half of 1 s; global lock held by a plan).
+- Export R15 crane max history 0.94 s quiet (over half of 1 s); import 4.6–5.9 s (over half of 10 s).
+- Dashboard (auditor): reach rows beyond 50; phone Act first collapsed to 3; age ticks and old figures greyed after a failed read; stray leading "·" in "Last good read".
+- Carried: global lock; exception path rebuilds under the lock; log only grows.
+Assumptions: rulings P1–P12 in plan/rulings-3.md (P6 stage-1 import floor and P10 start tie-break are ASSUMPTIONS); Q1–Q11, R1–R20 continue.
