@@ -1,0 +1,53 @@
+{
+ "note": "world_3.make_quarter(seed, profile=profile, **sizes); start_loss = loss of spec stage 3 'A starting policy' (offline3.start_policy, P10 tie-break)",
+ "quarters": [
+  {
+   "kind": "standard-default",
+   "profile": "standard",
+   "sizes": {},
+   "seed": 73831051,
+   "start_loss": 253545177,
+   "policy_s": 17.2
+  },
+  {
+   "kind": "standard-default",
+   "profile": "standard",
+   "sizes": {},
+   "seed": 490042679,
+   "start_loss": 108056016,
+   "policy_s": 19.0
+  },
+  {
+   "kind": "shared-default",
+   "profile": "shared",
+   "sizes": {},
+   "seed": 983509172,
+   "start_loss": 395554139,
+   "policy_s": 36.0
+  },
+  {
+   "kind": "shared-default",
+   "profile": "shared",
+   "sizes": {},
+   "seed": 309730291,
+   "start_loss": 312441312,
+   "policy_s": 31.1
+  },
+  {
+   "kind": "staggered-default",
+   "profile": "staggered",
+   "sizes": {},
+   "seed": 307683998,
+   "start_loss": 363437107,
+   "policy_s": 18.5
+  },
+  {
+   "kind": "staggered-default",
+   "profile": "staggered",
+   "sizes": {},
+   "seed": 289059783,
+   "start_loss": 324065921,
+   "policy_s": 16.4
+  }
+ ]
+}

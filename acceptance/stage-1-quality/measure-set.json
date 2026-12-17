@@ -1,0 +1,165 @@
+{
+ "note": "make_quarter(seed, **sizes) from challenges/exposure/test/world_1.py; start_loss = loss of the spec \u00a714 starting policy on that quarter, played by world_1.World",
+ "quarters": [
+  {
+   "kind": "default",
+   "sizes": {},
+   "seed": 774809318,
+   "start_loss": 85669582
+  },
+  {
+   "kind": "default",
+   "sizes": {},
+   "seed": 344822376,
+   "start_loss": 82933901
+  },
+  {
+   "kind": "default",
+   "sizes": {},
+   "seed": 324614545,
+   "start_loss": 66686865
+  },
+  {
+   "kind": "default",
+   "sizes": {},
+   "seed": 887082323,
+   "start_loss": 76774028
+  },
+  {
+   "kind": "largest",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 180
+   },
+   "seed": 259377476,
+   "start_loss": 277648709
+  },
+  {
+   "kind": "largest",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 180
+   },
+   "seed": 525640897,
+   "start_loss": 271171992
+  },
+  {
+   "kind": "largest",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 180
+   },
+   "seed": 469639197,
+   "start_loss": 240581654
+  },
+  {
+   "kind": "largest",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 180
+   },
+   "seed": 431802599,
+   "start_loss": 207422416
+  },
+  {
+   "kind": "long_default",
+   "sizes": {
+    "days": 180
+   },
+   "seed": 586186681,
+   "start_loss": 72887186
+  },
+  {
+   "kind": "long_default",
+   "sizes": {
+    "days": 180
+   },
+   "seed": 196725971,
+   "start_loss": 55800581
+  },
+  {
+   "kind": "dense_short",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 90
+   },
+   "seed": 496391758,
+   "start_loss": 175811002
+  },
+  {
+   "kind": "dense_short",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 90
+   },
+   "seed": 412515007,
+   "start_loss": 218047162
+  },
+  {
+   "kind": "small",
+   "sizes": {
+    "deployments": 50,
+    "teams": 4,
+    "packages": 30,
+    "advisories": 100,
+    "days": 90
+   },
+   "seed": 470681457,
+   "start_loss": 1081522
+  },
+  {
+   "kind": "small",
+   "sizes": {
+    "deployments": 50,
+    "teams": 4,
+    "packages": 30,
+    "advisories": 100,
+    "days": 90
+   },
+   "seed": 28693968,
+   "start_loss": 649965
+  },
+  {
+   "kind": "sparse_long",
+   "sizes": {
+    "deployments": 100,
+    "teams": 8,
+    "packages": 100,
+    "advisories": 150,
+    "days": 180
+   },
+   "seed": 37231809,
+   "start_loss": 1489094
+  },
+  {
+   "kind": "sparse_long",
+   "sizes": {
+    "deployments": 100,
+    "teams": 8,
+    "packages": 100,
+    "advisories": 150,
+    "days": 180
+   },
+   "seed": 493577520,
+   "start_loss": 1580172
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{"kind": "standard-default", "profile": "standard", "sizes": {}, "seed": 894473165, "start_loss": 287765639, "policy_s": 26.1}
+{"kind": "standard-default", "profile": "standard", "sizes": {}, "seed": 889051882, "start_loss": 209203052, "policy_s": 16.0}
+{"kind": "standard-largest", "profile": "standard", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 180}, "seed": 669765572, "start_loss": 1147392413, "policy_s": 121.8}
+{"kind": "standard-largest", "profile": "standard", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 180}, "seed": 336743913, "start_loss": 802330523, "policy_s": 88.5}
+{"kind": "shared-default", "profile": "shared", "sizes": {}, "seed": 139879653, "start_loss": 314439096, "policy_s": 31.3}
+{"kind": "shared-default", "profile": "shared", "sizes": {}, "seed": 968865149, "start_loss": 271195066, "policy_s": 15.7}
+{"kind": "shared-largest", "profile": "shared", "sizes": {"deployments": 300, "teams": 20, "packages": 85, "advisories": 595, "days": 180}, "seed": 782642298, "start_loss": 1267743075, "policy_s": 80.3}
+{"kind": "shared-largest", "profile": "shared", "sizes": {"deployments": 300, "teams": 20, "packages": 85, "advisories": 595, "days": 180}, "seed": 550613823, "start_loss": 1223772135, "policy_s": 154.3}
+{"kind": "staggered-default", "profile": "staggered", "sizes": {}, "seed": 830359136, "start_loss": 270374289, "policy_s": 14.9}
+{"kind": "staggered-default", "profile": "staggered", "sizes": {}, "seed": 350962159, "start_loss": 359079912, "policy_s": 19.3}
+{"kind": "staggered-largest", "profile": "staggered", "sizes": {"deployments": 300, "teams": 20, "packages": 85, "advisories": 595, "days": 180}, "seed": 597111517, "start_loss": 1094225201, "policy_s": 76.2}
+{"kind": "staggered-largest", "profile": "staggered", "sizes": {"deployments": 300, "teams": 20, "packages": 85, "advisories": 595, "days": 180}, "seed": 275930738, "start_loss": 1075565334, "policy_s": 66.0}

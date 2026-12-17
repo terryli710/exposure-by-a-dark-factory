@@ -1,0 +1,181 @@
+{
+ "note": "world_4.make_quarter(seed, profile=profile, **sizes); start_loss = loss of spec stage 4 'A starting policy' (offline4.start_policy: stage 3's, accepted on the plan's day left off; P10 tie-break)",
+ "quarters": [
+  {
+   "kind": "standard-default",
+   "profile": "standard",
+   "sizes": {},
+   "seed": 574271241,
+   "start_loss": 183055170,
+   "policy_s": 26.7
+  },
+  {
+   "kind": "standard-default",
+   "profile": "standard",
+   "sizes": {},
+   "seed": 239935595,
+   "start_loss": 214602127,
+   "policy_s": 26.9
+  },
+  {
+   "kind": "standard-largest",
+   "profile": "standard",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 180
+   },
+   "seed": 523133481,
+   "start_loss": 1040689932,
+   "policy_s": 139.6
+  },
+  {
+   "kind": "standard-largest",
+   "profile": "standard",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 100,
+    "advisories": 600,
+    "days": 180
+   },
+   "seed": 166515767,
+   "start_loss": 1389732089,
+   "policy_s": 131.0
+  },
+  {
+   "kind": "shared-default",
+   "profile": "shared",
+   "sizes": {},
+   "seed": 419758092,
+   "start_loss": 270088940,
+   "policy_s": 22.9
+  },
+  {
+   "kind": "shared-default",
+   "profile": "shared",
+   "sizes": {},
+   "seed": 525975760,
+   "start_loss": 412856483,
+   "policy_s": 41.6
+  },
+  {
+   "kind": "shared-largest",
+   "profile": "shared",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 85,
+    "advisories": 595,
+    "days": 180
+   },
+   "seed": 364009714,
+   "start_loss": 1429760104,
+   "policy_s": 78.3
+  },
+  {
+   "kind": "shared-largest",
+   "profile": "shared",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 85,
+    "advisories": 595,
+    "days": 180
+   },
+   "seed": 896703578,
+   "start_loss": 1996691369,
+   "policy_s": 212.0
+  },
+  {
+   "kind": "staggered-default",
+   "profile": "staggered",
+   "sizes": {},
+   "seed": 661053689,
+   "start_loss": 328073588,
+   "policy_s": 33.6
+  },
+  {
+   "kind": "staggered-default",
+   "profile": "staggered",
+   "sizes": {},
+   "seed": 226145305,
+   "start_loss": 352391639,
+   "policy_s": 21.3
+  },
+  {
+   "kind": "staggered-largest",
+   "profile": "staggered",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 85,
+    "advisories": 595,
+    "days": 180
+   },
+   "seed": 154184627,
+   "start_loss": 1482026657,
+   "policy_s": 95.0
+  },
+  {
+   "kind": "staggered-largest",
+   "profile": "staggered",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 85,
+    "advisories": 595,
+    "days": 180
+   },
+   "seed": 932752693,
+   "start_loss": 1362900619,
+   "policy_s": 123.0
+  },
+  {
+   "kind": "interrupted-default",
+   "profile": "interrupted",
+   "sizes": {},
+   "seed": 50963358,
+   "start_loss": 289745265,
+   "policy_s": 19.2
+  },
+  {
+   "kind": "interrupted-default",
+   "profile": "interrupted",
+   "sizes": {},
+   "seed": 619793212,
+   "start_loss": 291616340,
+   "policy_s": 35.3
+  },
+  {
+   "kind": "interrupted-largest",
+   "profile": "interrupted",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 85,
+    "advisories": 595,
+    "days": 180
+   },
+   "seed": 142397208,
+   "start_loss": 1596182483,
+   "policy_s": 108.0
+  },
+  {
+   "kind": "interrupted-largest",
+   "profile": "interrupted",
+   "sizes": {
+    "deployments": 300,
+    "teams": 20,
+    "packages": 85,
+    "advisories": 595,
+    "days": 180
+   },
+   "seed": 289407956,
+   "start_loss": 1572204908,
+   "policy_s": 102.3
+  }
+ ]
+}

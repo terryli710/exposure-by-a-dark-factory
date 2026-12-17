@@ -1,0 +1,7 @@
+{"kind": "standard-largest", "seed": 925518729, "start_loss": 739473978, "loss": 237248980, "score": 67.9, "slowest_s": 0.165, "secs": 43.9}
+{"kind": "standard-largest", "seed": 174749074, "start_loss": 867005820, "loss": 317461119, "score": 63.4, "slowest_s": 0.143, "secs": 45.3}
+{"kind": "shared-largest", "seed": 64112441, "start_loss": 1858247796, "loss": 500510587, "score": 73.1, "slowest_s": 0.203, "secs": 52.7}
+{"kind": "shared-largest", "seed": 251288207, "start_loss": 1686043591, "loss": 524066573, "score": 68.9, "slowest_s": 0.194, "secs": 53.2}
+{"kind": "staggered-largest", "seed": 1992495, "start_loss": 1806969201, "loss": 325684694, "score": 82.0, "slowest_s": 0.16, "secs": 46.5}
+{"kind": "staggered-largest", "seed": 529657426, "start_loss": 1181361933, "loss": 173518702, "score": 85.3, "slowest_s": 0.164, "secs": 45.8}
+{"mean": 73.4, "worst": 63.4, "worst_quarter": {"kind": "standard-largest", "seed": 174749074, "start_loss": 867005820, "loss": 317461119, "score": 63.4, "slowest_s": 0.143, "secs": 45.3}, "not_better_than_start": 0, "by_kind": {"shared-largest": 71.0, "staggered-largest": 83.7, "standard-largest": 65.7}}

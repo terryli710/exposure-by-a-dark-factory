@@ -1,0 +1,211 @@
+{
+ "reset": {
+  "teams": [
+   {
+    "team_id": "t01",
+    "token": "teamtok1"
+   }
+  ],
+  "deployments": [
+   {
+    "deployment_id": "d01",
+    "team_id": "t01",
+    "criticality": 2,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   {
+    "deployment_id": "d02",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   {
+    "deployment_id": "d03",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  ],
+  "feed_token": "feedtok1",
+  "scanner_token": "scantok1",
+  "ops_token": "opstok1"
+ },
+ "initial": {
+  "d01": {
+   "wren/libz": "1.0.0",
+   "wren/api": "1.0.0"
+  },
+  "d02": {
+   "plain/libp": "1.0.0"
+  },
+  "d03": {
+   "plain/libq": "1.0.0"
+  }
+ },
+ "days": [
+  {
+   "day": 0,
+   "releases": [
+    {
+     "ecosystem": "wren",
+     "package": "libz",
+     "version": "1.0.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "plain",
+     "package": "libp",
+     "version": "1.0.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "plain",
+     "package": "libq",
+     "version": "1.0.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "wren",
+     "package": "libz",
+     "version": "1.1.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "wren",
+     "package": "api",
+     "version": "1.0.0",
+     "day": 0,
+     "requires": [
+      {
+       "package": "libz",
+       "range": {
+        "introduced": null,
+        "fixed": "1.1.0"
+       }
+      }
+     ]
+    },
+    {
+     "ecosystem": "wren",
+     "package": "api",
+     "version": "2.0.0",
+     "day": 0,
+     "requires": [
+      {
+       "package": "libz",
+       "range": {
+        "introduced": "1.1.0",
+        "fixed": null
+       }
+      }
+     ]
+    },
+    {
+     "ecosystem": "plain",
+     "package": "libp",
+     "version": "1.1.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "plain",
+     "package": "libq",
+     "version": "1.1.0",
+     "day": 0,
+     "requires": []
+    }
+   ],
+   "advisories": [
+    {
+     "advisory_id": "A-Z",
+     "ecosystem": "wren",
+     "package": "libz",
+     "severity": 60,
+     "likelihood": 1,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": null,
+       "fixed": "1.1.0"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-P",
+     "ecosystem": "plain",
+     "package": "libp",
+     "severity": 50,
+     "likelihood": 1,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": null,
+       "fixed": "1.1.0"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-Q",
+     "ecosystem": "plain",
+     "package": "libq",
+     "severity": 50,
+     "likelihood": 1,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": null,
+       "fixed": "1.1.0"
+      }
+     ]
+    }
+   ],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 2,
+   "yanks": [],
+   "freezes": []
+  },
+  {
+   "day": 1,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 2,
+   "yanks": [],
+   "freezes": []
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{"kind": "default", "sizes": {}, "seed": 264564272, "start_loss": 68285834}
+{"kind": "default", "sizes": {}, "seed": 83797789, "start_loss": 74943575}
+{"kind": "default", "sizes": {}, "seed": 584954864, "start_loss": 51493501}
+{"kind": "largest", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 180}, "seed": 392871255, "start_loss": 165223065}
+{"kind": "largest", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 180}, "seed": 161316576, "start_loss": 258892938}
+{"kind": "largest", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 180}, "seed": 445375859, "start_loss": 134515219}
+{"kind": "long_default", "sizes": {"days": 180}, "seed": 787194394, "start_loss": 31467286}
+{"kind": "long_default", "sizes": {"days": 180}, "seed": 56957502, "start_loss": 35172966}
+{"kind": "dense_short", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 90}, "seed": 858485101, "start_loss": 168507188}
+{"kind": "dense_short", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 90}, "seed": 522846202, "start_loss": 146140759}
+{"kind": "small", "sizes": {"deployments": 50, "teams": 4, "packages": 30, "advisories": 100, "days": 90}, "seed": 515297380, "start_loss": 712351}
+{"kind": "small", "sizes": {"deployments": 50, "teams": 4, "packages": 30, "advisories": 100, "days": 90}, "seed": 582748974, "start_loss": 1052476}
+{"kind": "sparse_long", "sizes": {"deployments": 100, "teams": 8, "packages": 100, "advisories": 150, "days": 180}, "seed": 302281422, "start_loss": 1652781}
+{"kind": "sparse_long", "sizes": {"deployments": 100, "teams": 8, "packages": 100, "advisories": 150, "days": 180}, "seed": 122658418, "start_loss": 1577001}
+{"kind": "tiny_shift", "sizes": {"deployments": 40, "teams": 2, "packages": 11, "advisories": 60, "days": 60}, "seed": 539139344, "start_loss": 719895}
+{"kind": "tiny_shift", "sizes": {"deployments": 40, "teams": 2, "packages": 11, "advisories": 60, "days": 60}, "seed": 533306166, "start_loss": 1252365}
+{"kind": "default", "sizes": {}, "seed": 111213238, "start_loss": 50964054}
+{"kind": "default", "sizes": {}, "seed": 443070156, "start_loss": 69222208}
+{"kind": "largest", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 180}, "seed": 421053195, "start_loss": 195544506}
+{"kind": "largest", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 180}, "seed": 9318096, "start_loss": 177903866}
+{"kind": "long_default", "sizes": {"days": 180}, "seed": 175954584, "start_loss": 104095115}
+{"kind": "long_default", "sizes": {"days": 180}, "seed": 99432665, "start_loss": 33753124}
+{"kind": "dense_short", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 90}, "seed": 923325156, "start_loss": 149307233}
+{"kind": "dense_short", "sizes": {"deployments": 300, "teams": 20, "packages": 100, "advisories": 600, "days": 90}, "seed": 556424041, "start_loss": 132000427}
+{"kind": "small", "sizes": {"deployments": 50, "teams": 4, "packages": 30, "advisories": 100, "days": 90}, "seed": 949156098, "start_loss": 862072}
+{"kind": "small", "sizes": {"deployments": 50, "teams": 4, "packages": 30, "advisories": 100, "days": 90}, "seed": 74449145, "start_loss": 1613669}
+{"kind": "sparse_long", "sizes": {"deployments": 100, "teams": 8, "packages": 100, "advisories": 150, "days": 180}, "seed": 197503516, "start_loss": 2023111}
+{"kind": "sparse_long", "sizes": {"deployments": 100, "teams": 8, "packages": 100, "advisories": 150, "days": 180}, "seed": 129675557, "start_loss": 1490318}
+{"kind": "tiny_shift", "sizes": {"deployments": 40, "teams": 2, "packages": 11, "advisories": 60, "days": 60}, "seed": 550358326, "start_loss": 579305}
+{"kind": "tiny_shift", "sizes": {"deployments": 40, "teams": 2, "packages": 11, "advisories": 60, "days": 60}, "seed": 284073201, "start_loss": 611375}

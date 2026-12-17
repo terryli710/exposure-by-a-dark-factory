@@ -1,0 +1,175 @@
+{
+ "reset": {
+  "teams": [
+   {
+    "team_id": "t01",
+    "token": "teamtok1"
+   }
+  ],
+  "deployments": [
+   {
+    "deployment_id": "d01",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   {
+    "deployment_id": "d02",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0
+    ]
+   }
+  ],
+  "feed_token": "feedtok1",
+  "scanner_token": "scantok1",
+  "ops_token": "opstok1"
+ },
+ "initial": {
+  "d01": {
+   "lib001": "1.0.0"
+  },
+  "d02": {
+   "lib002": "1.0.0"
+  }
+ },
+ "days": [
+  {
+   "day": 0,
+   "releases": [
+    {
+     "package": "lib001",
+     "version": "1.0.0",
+     "day": 0
+    },
+    {
+     "package": "lib001",
+     "version": "1.1.0",
+     "day": 0
+    },
+    {
+     "package": "lib001",
+     "version": "1.2.0",
+     "day": 0
+    },
+    {
+     "package": "lib002",
+     "version": "1.0.0",
+     "day": 0
+    },
+    {
+     "package": "lib002",
+     "version": "1.1.0",
+     "day": 0
+    },
+    {
+     "package": "lib002",
+     "version": "1.2.0",
+     "day": 0
+    }
+   ],
+   "advisories": [
+    {
+     "advisory_id": "A-1",
+     "package": "lib001",
+     "severity": 90,
+     "likelihood": 10,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": "1.0.0",
+       "fixed": "1.1.0"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-2",
+     "package": "lib002",
+     "severity": 80,
+     "likelihood": 10,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": "1.0.0",
+       "fixed": "1.1.0"
+      }
+     ]
+    }
+   ],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 1,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 2,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 3,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 4,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 5,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 6,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  }
+ ]
+}

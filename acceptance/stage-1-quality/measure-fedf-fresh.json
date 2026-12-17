@@ -1,0 +1,68 @@
+[
+ {
+  "size": "default",
+  "seed": 878496622,
+  "start_loss": 70378534,
+  "policy_s": 1.5,
+  "loss": 44221213,
+  "score": 37.2,
+  "calls": 4906,
+  "slowest_s": 0.019,
+  "play_s": 8.0
+ },
+ {
+  "size": "default",
+  "seed": 951291475,
+  "start_loss": 70400427,
+  "policy_s": 1.6,
+  "loss": 36595941,
+  "score": 48.0,
+  "calls": 4868,
+  "slowest_s": 0.012,
+  "play_s": 5.0
+ },
+ {
+  "size": "default",
+  "seed": 910050754,
+  "start_loss": 46974070,
+  "policy_s": 1.2,
+  "loss": 31982848,
+  "score": 31.9,
+  "calls": 4826,
+  "slowest_s": 0.02,
+  "play_s": 5.8
+ },
+ {
+  "size": "largest",
+  "seed": 846328375,
+  "start_loss": 304314109,
+  "policy_s": 4.6,
+  "loss": 134203663,
+  "score": 55.9,
+  "calls": 10299,
+  "slowest_s": 0.02,
+  "play_s": 12.6
+ },
+ {
+  "size": "largest",
+  "seed": 883708824,
+  "start_loss": 208552120,
+  "policy_s": 3.7,
+  "loss": 88134916,
+  "score": 57.7,
+  "calls": 9912,
+  "slowest_s": 0.013,
+  "play_s": 11.4
+ },
+ {
+  "size": "largest",
+  "seed": 910971169,
+  "start_loss": 200288190,
+  "policy_s": 4.8,
+  "loss": 91833062,
+  "score": 54.1,
+  "calls": 10306,
+  "slowest_s": 0.009,
+  "play_s": 14.0
+ }
+]

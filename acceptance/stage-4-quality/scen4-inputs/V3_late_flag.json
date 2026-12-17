@@ -1,0 +1,173 @@
+{
+ "reset": {
+  "teams": [
+   {
+    "team_id": "t01",
+    "token": "teamtok1"
+   }
+  ],
+  "deployments": [
+   {
+    "deployment_id": "d01",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   {
+    "deployment_id": "d02",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  ],
+  "feed_token": "feedtok1",
+  "scanner_token": "scantok1",
+  "ops_token": "opstok1"
+ },
+ "initial": {
+  "d01": {
+   "plain/libp": "1.0.0"
+  },
+  "d02": {
+   "plain/libq": "1.0.0"
+  }
+ },
+ "days": [
+  {
+   "day": 0,
+   "releases": [
+    {
+     "ecosystem": "plain",
+     "package": "libp",
+     "version": "1.0.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "plain",
+     "package": "libq",
+     "version": "1.0.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "plain",
+     "package": "libp",
+     "version": "1.1.0",
+     "day": 0,
+     "requires": []
+    },
+    {
+     "ecosystem": "plain",
+     "package": "libq",
+     "version": "1.1.0",
+     "day": 0,
+     "requires": []
+    }
+   ],
+   "advisories": [
+    {
+     "advisory_id": "A-X",
+     "ecosystem": "plain",
+     "package": "libp",
+     "severity": 40,
+     "likelihood": 1,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": null,
+       "fixed": "1.1.0"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-Y",
+     "ecosystem": "plain",
+     "package": "libq",
+     "severity": 100,
+     "likelihood": 1,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": null,
+       "fixed": "1.1.0"
+      }
+     ]
+    }
+   ],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 0,
+   "yanks": [],
+   "freezes": [],
+   "amendments": [],
+   "withdrawals": []
+  },
+  {
+   "day": 1,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 0,
+   "yanks": [],
+   "freezes": [],
+   "amendments": [],
+   "withdrawals": []
+  },
+  {
+   "day": 2,
+   "releases": [],
+   "advisories": [],
+   "exploited": [
+    {
+     "advisory_id": "A-X",
+     "since": 0
+    }
+   ],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1,
+   "yanks": [],
+   "freezes": [],
+   "amendments": [],
+   "withdrawals": []
+  },
+  {
+   "day": 3,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1,
+   "yanks": [],
+   "freezes": [],
+   "amendments": [],
+   "withdrawals": []
+  }
+ ],
+ "play": "189067e766747d56aeae64046323025a"
+}

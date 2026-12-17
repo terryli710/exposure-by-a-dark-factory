@@ -1,0 +1,205 @@
+{
+ "reset": {
+  "teams": [
+   {
+    "team_id": "t01",
+    "token": "teamtok1"
+   }
+  ],
+  "deployments": [
+   {
+    "deployment_id": "d01",
+    "team_id": "t01",
+    "criticality": 5,
+    "windows": [
+     0
+    ]
+   },
+   {
+    "deployment_id": "d02",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   {
+    "deployment_id": "d03",
+    "team_id": "t01",
+    "criticality": 2,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  ],
+  "feed_token": "feedtok1",
+  "scanner_token": "scantok1",
+  "ops_token": "opstok1"
+ },
+ "initial": {
+  "d01": {
+   "lib001": "1.0.0"
+  },
+  "d02": {
+   "lib002": "1.0.0"
+  },
+  "d03": {
+   "lib003": "1.0.0"
+  }
+ },
+ "days": [
+  {
+   "day": 0,
+   "releases": [
+    {
+     "package": "lib001",
+     "version": "1.0.0",
+     "day": 0
+    },
+    {
+     "package": "lib001",
+     "version": "1.1.0",
+     "day": 0
+    },
+    {
+     "package": "lib001",
+     "version": "1.2.0",
+     "day": 0
+    },
+    {
+     "package": "lib002",
+     "version": "1.0.0",
+     "day": 0
+    },
+    {
+     "package": "lib002",
+     "version": "1.1.0",
+     "day": 0
+    },
+    {
+     "package": "lib002",
+     "version": "1.2.0",
+     "day": 0
+    },
+    {
+     "package": "lib003",
+     "version": "1.0.0",
+     "day": 0
+    },
+    {
+     "package": "lib003",
+     "version": "1.1.0",
+     "day": 0
+    },
+    {
+     "package": "lib003",
+     "version": "1.2.0",
+     "day": 0
+    }
+   ],
+   "advisories": [
+    {
+     "advisory_id": "A-P",
+     "package": "lib001",
+     "severity": 40,
+     "likelihood": 10,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": "1.0.0",
+       "fixed": "1.1.0"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-Q",
+     "package": "lib002",
+     "severity": 60,
+     "likelihood": 900,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": "1.0.0",
+       "fixed": "1.1.0"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-R1",
+     "package": "lib003",
+     "severity": 45,
+     "likelihood": 10,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": "1.0.0",
+       "fixed": "1.1.0"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-R2",
+     "package": "lib003",
+     "severity": 45,
+     "likelihood": 10,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": "1.0.0",
+       "fixed": "1.2.0"
+      }
+     ]
+    }
+   ],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 2
+  },
+  {
+   "day": 1,
+   "releases": [],
+   "advisories": [],
+   "exploited": [
+    "A-Q"
+   ],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 2,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1
+  },
+  {
+   "day": 3,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 0
+  }
+ ]
+}

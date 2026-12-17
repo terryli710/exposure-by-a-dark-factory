@@ -1,0 +1,11 @@
+{"cycle": 0, "mem": "22.66MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.119, "cycle": 1, "secs": 18.7, "mem": "68.57MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.096, "cycle": 2, "secs": 19.4, "mem": "75.14MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.095, "cycle": 3, "secs": 18.8, "mem": "76.48MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.113, "cycle": 4, "secs": 18.9, "mem": "77.34MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.1, "cycle": 5, "secs": 18.9, "mem": "76.25MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.098, "cycle": 6, "secs": 19.2, "mem": "79.06MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.117, "cycle": 7, "secs": 17.9, "mem": "79.02MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.109, "cycle": 8, "secs": 19.2, "mem": "71.08MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.104, "cycle": 9, "secs": 18.8, "mem": "76.72MiB / 3GiB"}
+{"requests": 7659, "slowest_plan_s": 0.112, "cycle": 10, "secs": 20.2, "mem": "75.12MiB / 3GiB"}

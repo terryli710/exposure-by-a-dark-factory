@@ -1,0 +1,108 @@
+{
+ "reset": {
+  "teams": [
+   {
+    "team_id": "t01",
+    "token": "teamtok1"
+   }
+  ],
+  "deployments": [
+   {
+    "deployment_id": "d01",
+    "team_id": "t01",
+    "criticality": 1,
+    "windows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  ],
+  "feed_token": "feedtok1",
+  "scanner_token": "scantok1",
+  "ops_token": "opstok1"
+ },
+ "initial": {
+  "d01": {
+   "crane/libc": "1.0-1"
+  }
+ },
+ "days": [
+  {
+   "day": 0,
+   "releases": [
+    {
+     "ecosystem": "crane",
+     "package": "libc",
+     "version": "1.0-1",
+     "day": 0
+    },
+    {
+     "ecosystem": "crane",
+     "package": "libc",
+     "version": "1.1~rc1-1",
+     "day": 0
+    },
+    {
+     "ecosystem": "crane",
+     "package": "libc",
+     "version": "1.1-1",
+     "day": 0
+    }
+   ],
+   "advisories": [
+    {
+     "advisory_id": "A-1",
+     "ecosystem": "crane",
+     "package": "libc",
+     "severity": 40,
+     "likelihood": 1,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": null,
+       "fixed": "1.1~rc1-1"
+      }
+     ]
+    },
+    {
+     "advisory_id": "A-2",
+     "ecosystem": "crane",
+     "package": "libc",
+     "severity": 30,
+     "likelihood": 1,
+     "day": 0,
+     "ranges": [
+      {
+       "introduced": null,
+       "fixed": "1.1-1"
+      }
+     ]
+    }
+   ],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1,
+   "yanks": [],
+   "freezes": []
+  },
+  {
+   "day": 1,
+   "releases": [],
+   "advisories": [],
+   "exploited": [],
+   "deploys": [],
+   "changes": [],
+   "tokens": [],
+   "slots": 1,
+   "yanks": [],
+   "freezes": []
+  }
+ ]
+}

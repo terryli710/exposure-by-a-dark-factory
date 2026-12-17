@@ -1,0 +1,64 @@
+#!/bin/bash
+# Stage-1 acceptance suite. Usage: run.sh <stage-folder>
+# Builds the folder's Dockerfile, starts two containers (2 CPU, 3 GB each, PORT honoured), checks the 60 s start
+# limit, runs the functional tests on one and the restart + full-size tests on the other, side by side.
+# Exits non-zero on any failure. Set NO_CACHE=1 to build without cache.
+set -u
+STAGE=$(cd "${1:?usage: run.sh <stage-folder>}" && pwd) || exit 2
+HERE=$(cd "$(dirname "$0")" && pwd)
+PY=${PY:-/Users/Shared/dark-factory/workspace/starfield-buildathon-2026/.venv/bin/python}
+TAG="tester-s1img:$$"
+A=tester-s1a; B=tester-s1b; PA=18300; PB=18301; INNER=9123
+export PYTHONDONTWRITEBYTECODE=1
+
+cleanup() {
+  docker rm -f "$A" "$B" >/dev/null 2>&1
+  docker rmi -f "$TAG" >/dev/null 2>&1
+}
+trap cleanup EXIT
+
+echo "== build $STAGE"
+docker build ${NO_CACHE:+--no-cache} -q -t "$TAG" "$STAGE" || { echo "BUILD FAILED"; exit 2; }
+
+start() {  # name port
+  docker rm -f "$1" >/dev/null 2>&1
+  docker run -d --name "$1" --cpus 2 --memory 3g -e PORT=$INNER -p 127.0.0.1:$2:$INNER "$TAG" >/dev/null \
+    || { echo "container $1 did not start"; return 1; }
+  local t0=$(date +%s)
+  while :; do
+    [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = "true" ] || { echo "container $1 exited"; docker logs --tail 30 "$1"; return 1; }
+    if curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$2/health" | grep -q '^200$'; then
+      echo "$1 healthy after $(( $(date +%s) - t0 )) s"; return 0
+    fi
+    [ $(( $(date +%s) - t0 )) -gt 60 ] && { echo "FAIL: $1 not healthy within 60 s (§2)"; return 1; }
+    sleep 0.3
+  done
+}
+
+start "$A" $PA || exit 1
+start "$B" $PB || exit 1
+
+run_group() {  # port container logfile tests...
+  local port=$1 cont=$2 log=$3; shift 3
+  ( cd "$HERE" && BASE_URL="http://127.0.0.1:$port" CONTAINER="$cont" \
+      "$PY" -m pytest -p no:cacheprovider -q -rf --tb=short "$@" ) >"$log" 2>&1
+}
+
+LOGDIR=${LOGDIR:-$(mktemp -d "${TMPDIR:-/tmp}/s1suite.XXXX")}
+run_group $PA "$A" "$LOGDIR/a.log" test_validation.py test_auth.py test_domain.py test_idempotency.py \
+  test_transfer.py test_random.py test_concurrency.py &
+PIDA=$!
+run_group $PB "$B" "$LOGDIR/b.log" test_restart.py test_scale.py &
+PIDB=$!
+# watchdog: the whole suite has an end
+( for _ in $(seq 600); do sleep 1; kill -0 $PIDA 2>/dev/null || kill -0 $PIDB 2>/dev/null || exit 0; done
+  kill $PIDA $PIDB 2>/dev/null ) >/dev/null 2>&1 &
+WD=$!
+wait $PIDA; RA=$?
+wait $PIDB; RB=$?
+kill $WD 2>/dev/null
+echo "== functional (exit $RA)"; tail -n 40 "$LOGDIR/a.log"
+echo "== restart + full size (exit $RB)"; tail -n 40 "$LOGDIR/b.log"
+echo "logs: $LOGDIR"
+if [ $RA -eq 0 ] && [ $RB -eq 0 ]; then echo "SUITE PASSED"; exit 0; fi
+echo "SUITE FAILED"; exit 1
