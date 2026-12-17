@@ -11,7 +11,17 @@ State: stage 3 opened 00:12 (ends 03:42). stage-3/ = copy of accepted stage-2 05
   tests/test_rule4.py (brute-force oracle, both trap cases), tests/load/rule4_traps.py.
 - Auditor note: scan behind a long plan. Plan holds the lock <= 0.8 s net; measured a
   scan 0.405 s behind a 0.467 s trap plan.
-Second offer: the docs commit after 5a71948. Then leave stage-3/ alone while judged.
+Second offer 14ac806 REJECTED (rejection 2, against-code count 2 of 2; the next is a known limit):
+- G1 (auditor csp4.py planted CSP): MAC hit the net, 0 upgrades. Fixed bb2b186: app/cdcl.py
+  (CDCL, support clauses, forced-first decisions) behind a budgeted MAC; still open: K=3
+  (all seeds) and seed 5 V90 K5 reach the net (DECISIONS "Rule 4 completion, second fix").
+- Auditor: /summary?as_of with no advisory -> 500 (xi unbound). Fixed 7b57413 + test
+  test_as_of_before_any_advisory.
+- Tester trap_cyc: hard deployment starved d999. Fixed bb2b186: cheap pass for all, exact
+  pass smallest first; test Rule4Starving.
+- Net 0.7 s (was 0.8); scan behind a 0.50 s plan 0.44 s.
+Third offer: the docs commit after bb2b186. Then leave stage-3/ alone while judged.
+Tester tuning material (tuning-set.json, scen3 U1-U4) received 02:2x; for attempt 1 only.
 Known limit candidate (in DECISIONS "Rule 4 completion"): the 0.8 s clock is a safety
 net not proven unreachable (problem NP-hard via 3-colouring); not reached on any case.
 Export at full volume (207 MB): 0.53-0.66 s at load 2.6-3.4; in-process 0.25 s (dumps
@@ -86,9 +96,10 @@ run/builder/run3.py, run/builder/s3start (image builder-s3start).
   146.8M, 232.2M. Every audit None. Measured on 8c6d2d8; the N2 changes do not touch plans.
 
 ## Open items
-- Rule 4 can fail when the completion deadline stops a search, for a pair that needs a
-  multi-upgrade set (data built against the search only; not built). Next: arc
-  consistency on version domains per deployment.
+- Rule 4 can fail when the completion net (0.7 s) stops a search: planted random CSPs
+  with 3 requirements per version (audit/tools/csp4.py <url> 3..5 30 50|90 25 50 3), and
+  seed 5 V90 K5. Next: faster propagation (numpy bitsets per package), clause
+  minimisation, a learned-clause store shared between questions.
 - N2: import 5.1-5.4 s (stage-3 export), still above "well under 5 s". Next: replay body checks in a
   second process, or a state snapshot in the export.
 - N3 dashboard items not done in this revision.

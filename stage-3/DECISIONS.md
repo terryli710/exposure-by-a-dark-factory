@@ -120,7 +120,7 @@ whose closing version requires, through helper packages of 10 requirements each,
 edge package at a moved version. An allowed set moving the target is a proper colouring. So no method is polynomial on
 every input unless P = NP, and I cannot prove that a clock is never reached within the
 stated limits (30 packages per deployment, 3,000 releases, 10 requirements per release).
-The clock stays only as a safety net: `COMPLETE_SECONDS = 0.8` after the plan started,
+The clock stays only as a safety net: `COMPLETE_SECONDS` (0.8 s then; 0.7 s since G1) after the plan started,
 checked once per arc revision and every 64 search nodes.
 - If it is reached, the plan returned is the one built so far. Rule 3 holds (every set
   was checked). Rule 4 can fail only for pairs not yet answered.
@@ -155,6 +155,88 @@ request that arrives during a plan waits for it. The plan holds the lock for its
 run, at most the net's 0.8 s plus the final checks, and 0.49 s on the worst trap. Measured:
 a scan sent 50 ms into a 0.467 s trap plan answered in 0.405 s. The 2.6-3.0 s scans the
 auditor saw were behind a probe with the deadline raised to 20 s.
+
+## Rule 4 completion, second fix (G1 on 14ac806; app/cdcl.py, app/planner.py `_complete`)
+
+**What failed.** The auditor's planted random constraint instances (audit/tools/csp4.py:
+1 deployment, 30 packages, 50-100 versions, K requirements per version, a planted allowed
+set of 11-19 packages) made the arc-consistent chronological search exponential: every
+case reached the 0.8 s net with 0 upgrades. The tester's trap_cyc showed a second cause:
+one deployment whose question cannot be settled in time used the whole clock before an
+easy deployment (d999, one upgrade) was asked.
+
+**Changed method.**
+- `complete.Solver._find` keeps arc consistency and the cost bound. Its search gets a
+  budget (`MAC_WORK = 20000` value checks, `MAC_NODES = 200`). A question that the budget
+  does not settle goes to `cdcl.CDCL`, a conflict-driven search with clause learning.
+  - Literals: "package x is at value a" (values after arc consistency).
+  - At-most-one per package is kept natively; at-least-one is a clause.
+  - Rule 3 as support clauses: a value that requires y implies one of y's values in the
+    range, or y's stay value when both stay. With at-most-one, these imply every pairwise
+    conflict, and they propagate to arc consistency on each clause.
+  - Slot bound, lazy: a package costs 1 when its true value costs 1, or while its stay
+    value is false and every value left costs 1. When the total exceeds the room, the
+    clause forbidding those literals is the conflict.
+  - First-UIP learning with backjumping and Luby restarts (with randomised tie-breaks and
+    saved values cleared).
+  - Decisions follow the problem's structure. Packages that must move (stay value false)
+    come first: the one with the most conflict activity per open value, at its last moved
+    value, else the value that forces the fewest packages still free to stay. When no
+    package must move, the next free package stays. The cold-start variants I tried
+    (activity order with negative phase; dom/wdeg with positive phase) solved fewer cases.
+- The search is complete and sound. With every earlier stage off (QUICK_NODES =
+  MAC_NODES = 0), tests/test_rule4.py runs 120 random worlds against the brute-force
+  oracle (rule 3 and rule 4 on every deployment). Seeded with a planted set, it returns
+  it in 2 ms.
+- Rule 3 is never taken from the search. `complete._find` re-checks pairwise
+  compatibility and the room; `planner._add_checked` then re-checks with
+  rule3.DepSearch.violation, version order, yanks and slots before anything is added.
+- Order (`_complete`):
+  1. Pass one: every pair gets the short forced-move search (QUICK_NODES). A run map that
+     needs more sends its other pairs straight to pass two.
+  2. Pass two: those pairs get the exact search, deployments with fewer packages first.
+  One hard deployment can no longer take the clock from an easy one: trap_cyc gives
+  [d999 libz 2.0.0], with rule 4 exact.
+- Net: `COMPLETE_SECONDS = 0.7`, down from 0.8, so that a request waiting on the lock
+  behind a plan still answers well inside 1 s.
+
+**What remains (stated plainly).** On the auditor's tool, seeds 3-5, 30 packages,
+width 25 %, moved 50 %, load 2.8-3.7, --cpus 2 --memory 3g (bb2b186 code; the 0.6 s net
+was used then, 0.7 s now):
+
+| V | K=3 | K=5 | K=10 |
+|---|---|---|---|
+| 50 | net, 0 upgrades (all 3 seeds) | 0.055-0.105 s, found (3 of 3) | 0.063-0.077 s, found (3 of 3) |
+| 90 | net, 0 upgrades (all 3 seeds) | 0.10 s and 0.54 s found; seed 5 net | 0.14 s, found (3 of 3) |
+
+Also: V=70 K=5 is found in 0.072 s; V=100 K=3 reaches the net.
+
+With 3 requirements per version, the search does not find the planted set within the
+clock, nor in 8-20 s in-process on my own generator of the same shape. Rule 3 holds
+there: the plan has no set from that deployment. Rule 4 is missed for that pair. The
+problem is NP-hard (above), so a net remains, and I do not claim that any method
+settles every instance inside one second in Python.
+
+Before this fix, every listed case reached the net. After it: 11 of 12 with K >= 5, and
+0 of 7 with K = 3.
+
+**Other measurements** (same container, after the change):
+
+| case | plan | result |
+|---|---|---|
+| rule4_traps pair / three | 0.33 / 0.34 s | expected set |
+| rule4_traps pair VARY=1 / three VARY=2 | 0.54 / 0.57 s | expected set |
+| adversarial dead / live / mixed | 0.33 / 0.36 / 0.34 s | as before |
+| trap3 1 30 | 0.26 s | zzz api 2.0.0, libz 1.1.0, worker 2.0.0 |
+| tester trap_cyc 15 with 1, 2 and 4 | 0.70 s (net, on d000/d001 which need 16 slots) | [d999 libz 2.0.0], rule 4 exact |
+
+- A scan sent 50 ms into a 0.50 s plan answered in 0.44 s.
+
+**Regression tests** (tests/test_rule4.py):
+- `Rule4Planted` uses my own planted generator (seeds 3-5, V 50/90, K 3/5/10). Every plan
+  stays under 0.9 s and keeps rule 3. q00 must be moved for K >= 5, except seed 5 V90 K5.
+- `Rule4Starving` is a small trap_cyc: [d9 libz 2.0.0] with 15 slots.
+- The oracle runs once more with only the learning search.
 
 ## Reading the past: as_of (app/state.py, app/history.py, rulings P4-P6, P11, P12)
 - Validation order (P4). `as_of` is checked after token, caller, path id, limit and after.

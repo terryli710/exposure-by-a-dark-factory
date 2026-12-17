@@ -14,9 +14,12 @@ boolean variable per value ("package x is at this value"). Constraints:
     value but its stay value is false (or it has none) and every value it has left
     costs 1. When the costs exceed the room, the clause that forbids the literals
     that caused them is the conflict.
-Search: first-UIP learning with backjumping, activity-ordered decisions with phase
-saving, Luby restarts. It is complete: it answers None only when no assignment
-satisfies every constraint. The caller re-checks the answer.
+  - support clauses: a value that requires y implies one of y's values in its range
+    (or y's stay value when this one stays), which with at-most-one implies the conflicts.
+Search: first-UIP learning with backjumping; decisions on packages that must move first
+(most conflict activity per open value; last moved value, else least forcing), else a
+free package stays; Luby restarts with randomised ties. It is complete: it answers None
+only when no assignment satisfies every constraint. The caller re-checks the answer.
 """
 import random
 import time
