@@ -1,5 +1,5 @@
 """In-process tests of fault handling (N2). Run inside the image, which has numpy:
-docker run --rm -v "$PWD/tests:/srv/tests" builder-s1 python -m unittest tests.test_internal
+docker run --rm -v "$PWD/stage-1/tests:/srv/tests" exposure-s1 python -m unittest tests.test_internal  (from the repository root)
 """
 import json
 import tempfile

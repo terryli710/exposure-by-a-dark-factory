@@ -3,7 +3,13 @@
 State: fedf8af REJECTED (rejection 1). c33493f fix, 9158280 attempt 1 (auditor ACCEPT;
 tester mean 46.9 vs 40.7). Attempt 2 (last of stage 1) = preventive upgrades in spare
 slots, committed on top with the .pyc finally untracked (c33493f had not removed it: the
-`git commit -- <path>` took the file pytest had re-created). Waiting for: verdicts.
+`git commit -- <path>` took the file pytest had re-created). Both judges ACCEPT bcbb4a1.
+N1 (tester, maintainability): RUN.md's pytest command stopped at collecting
+test_internal.py (no app/numpy outside the image). Fixed: tests/conftest.py puts stage-1 on
+sys.path and leaves test_internal.py out with a header line naming the in-image command when
+app cannot be imported; RUN.md documents both commands. app/ and planner untouched.
+Verified: RUN.md commands word for word (port 18200) → 14 passed + header line; in-image
+unittest → 3 OK. Waiting for: recheck of the N1 commit.
 
 ## Fix request on fedf8af (lead fbb7807c + 3f2ce41e) and what was done
 - F1 (R16): app/api.py `_caller` accepts only `auth.startswith("Bearer ")`, token = the rest,
