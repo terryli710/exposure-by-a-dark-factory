@@ -2,7 +2,7 @@
 
 - Suite: `tester/stage-3/` (stage-1 and stage-2 tests stay in force, adapted to records with `requires` and `via`), 701 tests; 120 of them are new for stage 3: test_requires 61, test_asof 49, test_upgrade3 8, test_scale3 2, and 1 in test_restart.
 - Digest (SHA-256 of the file list):
-  `ae7880e120b2643bfe18960cb4d13eb23b262d6ea03faaa55361d8fed02e1008` (amendment 2)
+  `700c4704fdcb3e1a23d6a25bbd0dcd74f77e52d9b9f36e3eb49948be8603a42b` (amendment 3; the earlier digests are below)
   computed with `cd stage-3 && find . -type f -not -path "*/__pycache__/*" -not -path "*/.claude/*" | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`
 - Run: `run.sh <stage-folder>`. Group A runs the functional tests and the dashboard; group B runs restart and full size (scale, scale2, scale3). The suite has a 600 s watchdog.
 - Written from stage-3.md, rulings P1–P11 and the auditor's reading at 8d7cdd3. No code had been seen. I had not opened test/world_3.py or held.py.
@@ -111,3 +111,10 @@ Short names used below:
 - The oracle (lib.py Model.scan) now asserts that every scanned version is released. A test that breaks this rule fails with "TEST BUG, not a finding".
 - New digest `ae7880e120b2643bfe18960cb4d13eb23b262d6ea03faaa55361d8fed02e1008`; still 701 tests.
 - No product code had been seen.
+
+## Amendment 3 (after code was seen: judging aa61f7b)
+- Three test bugs found while judging aa61f7b. Each failure was correct service behaviour.
+  - A test_random_history now scans only versions that have been released (stage-1 §8: otherwise 409 unknown_release), and a change always has 1–3 windows (an empty list is 422).
+  - U3 test_import_small_stage2_export: the replay now uses each caller's newest token. A token that was later replaced correctly gets 401.
+- No test was weakened; every expected answer is unchanged.
+- New digest `700c4704fdcb3e1a23d6a25bbd0dcd74f77e52d9b9f36e3eb49948be8603a42b`; still 701 tests.
