@@ -16,6 +16,7 @@ class _Server(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
     server_version = "exposure/1"
     sys_version = ""
     svc = None
@@ -60,17 +61,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, text)
 
     def _send(self, status, text):
-        self.send_response(status)
-        if status == 204 or text is None:
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        data = text.encode("utf-8")
-        self.send_header("Content-Type", "application/json")
+        """Send status line, headers and body in one write."""
+        self.send_response_only(status)
+        self.send_header("Date", self.date_time_string())
+        data = b"" if status == 204 or text is None else text.encode("utf-8")
+        if data:
+            self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self._headers_buffer.append(b"\r\n")
         if self.command != "HEAD":
-            self.wfile.write(data)
+            self._headers_buffer.append(data)
+        self.wfile.write(b"".join(self._headers_buffer))
+        self._headers_buffer = []
+        self.wfile.flush()
 
     do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _serve
 
