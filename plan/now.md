@@ -1,6 +1,6 @@
-stage: 1, opened 2026-12-16 21:07 PST
-revision that counts: none yet (tester suite sealed at b561617, digest 3227303a…5cd0)
-builder: build stage-1/ from the spec, rulings R1-R20 and plan; offer a full commit hash to lead
-tester: prepare start_loss (§14 policy in throwaway copy) and the quality input set; wait for builder's offer
-auditor: build own oracle under audit/; wait for builder's offer
-called off: nothing
+stage: 1, opened 2026-12-16 21:07 PST (ends 22:52)
+revision that counts: none — fedf8af REJECTED by tester (F1: R16 Bearer parsing), rejection 1
+builder: fix F1 (R16) + notes N2 (exception->422) and N5 (.pyc) in stage-1/; offer new full hash
+tester: finish quality measurement on fedf8af (baseline for attempt 1); then judge next offer
+auditor: judging of fedf8af CALLED OFF — send findings so far, marked partial, no verdict file, within 10 min
+called off: auditor review of fedf8af

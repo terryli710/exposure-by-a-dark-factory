@@ -3,7 +3,10 @@
 ## Stage 1
 - opened: 2026-12-16 21:07 PST (budget 1h45 → ends 22:52)
 - improvement attempts allowed: 2
-- rejections: 0 (against-code-data only: 0)
+- rejections: 1 (against-code-data only: 0)
 - state: opened to tester+auditor; waiting for auditor reading and tester seal
 - tester seal: b561617af6acb130f15523e4499db424e3fee920 digest 3227303a7f8b1c49742101114eabbf69d7fcd9242b54f8aa4cb54ec19d055cd0
 - opened to builder: 21:29
+- tester quality tooling ready: run/tester/stage-1-quality (offline start_loss, measure.py, scenarios S1-S7 paper-solved, memloop, judge.sh)
+- offer 1: fedf8afeafc305276d666dce682555992b01c0ff at 21:44; sent to both judges
+- fedf8af REJECTED by tester (9328dab): F1 R16 bearer case/space. auditor called off. fix request sent.
