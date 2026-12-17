@@ -56,3 +56,6 @@
 - lead check clean clone aa61f7b: claimed stage 3 (checks/lead-s3-aa61f7b/report.json).
 - auditor partial on aa61f7b: rule-4 deadline finding confirmed with tools/trap3.py (built against method; counts as against-code). Verdict to follow.
 - 01:43 tester REJECT aa61f7b (115c074): F1 int32 day overflow (always), F2 rule-4 deadline (against-code). Stage-3 rejections: 1 (against-code findings: 1 — F2, auditor+tester same). Seal amendment 3 digest 700c4704 (seen code, test bugs). Fix request sent; auditor called off -> partial.
+- auditor partial aa61f7b (3536953): rule-4 search exponential on traps (20 s deadline still misses); F1 reproduced; note: scans 2.6/3.0 s during its probe (load). Passed to builder as addition.
+- 02:11 builder offer 14ac806 (F1 day positions; F2 exact completion via AC + bound + search, 0.8 s net). Sent to both judges.
+- lead check clean clone 14ac806: claimed stage 3 (checks/lead-s3-14ac806/report.json).
