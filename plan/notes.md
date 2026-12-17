@@ -68,3 +68,4 @@
 - lead check clean clone f8e9ea4: claimed stage 3 (checks/lead-s3-f8e9ea4/report.json).
 - builder attempt-1 prep: prev2 a wash on tester tuning set (mean 73.49 -> 73.45, worst 59.1 -> 58.3): dropped. U1-U4 at best on f8e9ea4. Standard loss 75-78% slot shortage. Next: N3 + slot-benefit ranking variant, outside repo.
 - tester ACCEPT f8e9ea4 (3a84d05) 702/702, KL1 known limit (csp4 K=3 etc; not on full-size random/simulator). Quality f8e9ea4 mean 70.0 worst 42.1; U1-U4 at best. Notes N1 trap_cyc 0.70 s + scan 0.66; N2 export 0.94 s quiet; N3 RUN.md pytest numpy; N4 own test fails KL1; N5 dead code. -> builder notes-only commit by 03:25. Quality attempt dropped for stage 3 (prev2 wash; no time).
+- 02:56 auditor ACCEPT f8e9ea4 (b687495) with KL1 (9 of 37 planted instances, K<=6). accept-check 3 f8e9ea4 exit 0. Waiting notes-only commit until 03:25; else accept f8e9ea4 and carry notes to stage 4.
