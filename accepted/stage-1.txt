@@ -1,0 +1,23 @@
+c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44
+
+Stage 1 accepted 2026-12-16 22:38 PST (opened 21:07).
+
+Evidence
+- tester ACCEPT c7e3534: acceptance/verdicts/stage-1-c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44.md (commit b5ac808). Sealed suite digest b33c9d20… 461/461; RUN.md test command word for word 14 passed; in-image unittest 3 OK.
+- auditor ACCEPT c7e3534: audit/verdicts/stage-1-c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44.md. app/ and Dockerfile identical to bcbb4a1 (full review there: audit/verdicts/stage-1-bcbb4a1….md).
+- lead check command on clean clone of c7e3534: stage 1 pass, "claimed stage: 1 on the shipped checks" (checks/lead-s1-c7e3534/report.json).
+- accept-check 1 c7e3534… → "complete: stage 1 at c7e3534…", exit 0.
+
+Revisions
+- fedf8af REJECTED by both (R16: Authorization scheme matched case-insensitively / with extra spaces). Rejections: 1 (0 on data built against the code).
+- c33493f fix; 9158280 improvement attempt 1 (accepted by both); bcbb4a1 improvement attempt 2 (accepted by both); c7e3534 RUN.md/conftest fix of tester note N1 (accepted by both).
+
+Decision quality (tester, fixed 16-quarter measure set, held.quarter_score vs §14 start_loss)
+- fedf8af: mean 40.7, worst 8.4
+- 9158280 (attempt 1, horizon next window + 7): mean 46.9, worst 8.5
+- bcbb4a1 / c7e3534 (attempt 2, preventive upgrades with spare slots): mean 49.8, worst 16.3, max loss/start 0.837, 0 quarters worse than start. Slowest answer in any quarter 0.036 s.
+- Paper scenario S4 (overdue timing) 4500 vs best 4430 — left open.
+
+Known limits: none.
+Open notes (not findings): global lock; exception path rebuilds state from the log under the lock before answering 500; log only grows (builder measured import 6.4 s on its hot shape, judges measured ≤0.4 s).
+Assumptions: rulings R1–R20 in plan/rulings-1.md (assumptions marked there: R1 feed/scanner token forms, R2, R6, R10, R16).

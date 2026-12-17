@@ -22,3 +22,13 @@
 - tester ACCEPT bcbb4a1 (06021af): 461/461; quality mean 49.8 (+2.9), worst 16.3 (was 8.5), max ratio 0.837. New best, final.
 - tester note N1: RUN.md test command fails at collection (tests/test_internal.py needs app + numpy). At 22:33 asked builder for a RUN.md/test-only fix (no planner/service change), deadline 22:42; judges recheck that revision; else accept bcbb4a1 and carry N1 to stage 2 item 1.
 - lead check bcbb4a1: stage 1 pass, claimed 1 (checks/lead-s1-bcbb4a1); accept-check exit 0 (22:33)
+- N1 fix c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44 at 22:35 (tests/conftest.py, RUN.md, test_internal docstring); sent to both judges for recheck
+- lead check c7e3534: stage 1 pass, claimed 1 (checks/lead-s1-c7e3534). accept-check pending judges verdict files.
+- auditor ACCEPT c7e3534 (22:35)
+- accept-check c7e3534 exit 0 (22:38). STAGE 1 ACCEPTED at c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44. accepted/stage-1.txt written.
+
+## Stage 2
+- opened: 2026-12-16 22:39 PST (budget 1h45 -> ends 00:24)
+- improvement attempts allowed: 2
+- rejections: 0 (against-code-data only: 0)
+- carry-over notes from stage 1 (not findings): global lock; exception path rebuild under lock; log only grows; S4 overdue timing 70 short.
