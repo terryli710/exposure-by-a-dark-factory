@@ -1,0 +1,97 @@
+# Stage 1 decisions
+
+## Storage
+Append-only log of remembered requests (JSON lines, fsync before the response) over a base
+(the reset body). Start, import and the "state broke" path replay the log through the same
+functions as live requests; plan results are stored in the log, not recomputed.
+Export = the log lines + HMAC digest; import verifies the digest (foreign or truncated
+documents → 422, nothing changes).
+
+## Planner (app/planner.py) — improvement attempt 1
+No search, no work limit: per plan, for each (deployment in window, package with an open
+exposure) the cost of every newer release is computed with numpy interval sums,
+O(pairs × releases of the package). Worst measured: 18 ms on the hot shape (one package,
+2901 releases, 600 advisories × 10 ranges), 74 ms with the most candidates the limits allow
+(300 deployments always in window, all 30 packages exposed, 54k open exposures).
+- Candidate pair: some newer release lies outside every range of at least one open exposure
+  on it. All candidates are ranked, so rule 4 holds by construction (the plan is short of
+  `slots` only when the candidate list is exhausted). Rule 3: only deployments in window,
+  packages they run, released versions newer than the run one, one per pair, ≤ slots.
+- Horizon D = gap + 7 days, gap = days to the deployment's next window (1..7).
+- Version: among allowed releases (those that close ≥ 1 open exposure), the one with the
+  least weight left over D (advisories still holding it keep their fix-by; advisories newly
+  opened get a fresh fix-by and their own overdue days inside D); ties → newest.
+- Rank: weight removed over D (closed − opened, 5× for days past fix_by, 10× exploited),
+  × criticality; ties by deployment_id, package.
+
+## Loss by cause and lower bound (published simulator world_1, seed 1)
+Measured with an instrumented scratch copy (outside the repo): at each plan, every open
+exposure the plan leaves open is put into one cause with its weight that day; the sum
+matches the simulator's loss within 0.1 %. The world refuses plans over `slots`, so an
+unlimited-slots run cannot be played; the bound is what nobody could avoid.
+
+| cause (seed 1)                                 | gap horizon (fedf8af) | attempt 1 |
+|---|---|---|
+| unavoidable: first wait for a window            | 6.71M | 6.82M |
+| unavoidable: no closing release yet             | 1.07M | 1.10M |
+| slot shortage: candidate not chosen today       | 19.50M | 10.28M |
+| slot shortage: waits after being skipped        | 16.76M | 19.18M |
+| version choice                                  | 0.01M | 0.01M |
+| total                                           | 44.05M | 37.35M |
+
+Lower bound ≈ 7.8M. Slots are full on every plan (36 weekdays, 12 weekends): the rest is
+slot shortage; in attempt 1 about 11M of it is multiplier excess (overdue ≈ 6.8M,
+exploited ≈ 4.3M). Version choice costs nothing. Not done: a full-hindsight bound.
+
+## Strategies compared (loss; seeds 1-3 tuned on, 4-9 held out)
+| strategy | 1 | 2 | 3 | sum 1-3 | sum 4-9 |
+|---|---|---|---|---|---|
+| §14 starting policy (throwaway copy) | 71.93M | 71.67M | 79.36M | 222.95M | 403.86M |
+| horizon = gap (fedf8af) | 44.05M | 40.29M | 41.37M | 125.71M | 209.15M |
+| horizon gap+3 | 37.28M | 33.21M | 35.32M | 105.81M | |
+| **horizon gap+7 (this)** | 37.35M | 32.85M | 34.39M | 104.59M | 180.85M |
+| horizon gap+14 | 37.74M | 33.06M | 35.61M | 106.41M | |
+| horizon gap+30 | 38.60M | 34.32M | 37.39M | 110.31M | |
+| horizon max(gap,7) | 38.05M | 32.90M | 35.50M | 106.45M | |
+| favour rare windows: max(gap,14) × gap/D | 44.59M | 41.16M | 40.69M | 126.44M | |
+| ties → oldest version | 49.73M | 41.18M | 43.61M | 134.52M | |
+| look-ahead: simulate next 21 days of slots | 45.79M | 41.01M | 44.43M | 131.23M | |
+| learned exploitation hazard from `likelihood` + gap+7 | 37.04M | 33.57M | 33.22M | 103.82M | 180.98M |
+
+- Uses every action: version choice already ≈ 0 loss; upgrades that close nothing never help.
+- Weighs later possibilities: the 21-day look-ahead is worse (it pushes low-rate items that
+  would never be served ahead of high-rate items due tomorrow).
+- Learns from the run: `likelihood` predicts exploitation strongly, but the learned hazard is
+  neutral on held-out seeds, so it is left out.
+Held out, per seed (this / §14): 33.90/65.83, 27.04/69.92, 24.71/60.18, 37.70/80.30,
+30.92/59.82, 26.58/67.80 — ratio 0.40-0.52, never worse than §14 or than fedf8af.
+
+## Improvement attempt 2: preventive upgrades in spare slots
+Tester's tuning pack (14 quarters disjoint from the measurement set, start_loss = exact §14;
+paper scenarios S1-S7). On the slot-rich kinds (small, sparse_long) attempt 1's loss is
+85-95 % "window" (an exposure opened while its deployment's windows are closed waits for
+the next one) and "nofix"; slots are spare on most days, so ranking and version choice
+cannot reduce it once the exposure is open. The only lever is prevention: with spare slots,
+move packages of deployments in window to the newest release that no advisory holds, so an
+advisory published later finds them outside its ranges. Ranked by criticality ×
+(advisories known on the package + 1) × days to the next window. Added only after every
+candidate (rule 4 untouched); each is a newer released version of a package the
+deployment runs, one per pair, within `slots` (rule 3).
+
+Score = held.quarter_score (100 × (1 − loss/start_loss)), tester's tuning set:
+| quarter | attempt 1 | attempt 2 |
+|---|---|---|
+| small 63097361 | 23.0 | 25.8 |
+| small 298382038 | 26.1 | 42.5 |
+| sparse_long 128574189 | 27.5 | 31.6 |
+| sparse_long 269812892 | 13.1 | 18.9 |
+| default 936262639 / 876757399 / 356385415 | 58.2 / 60.4 / 52.4 | 58.3 / 61.3 / 52.4 |
+| dense_short 695739880 / 110523188 | 42.7 / 39.7 | 42.8 / 39.8 |
+| largest 735888844 / 918527748 / 516764533 | 56.4 / 61.8 / 55.4 | 56.4 / 61.7 / 55.4 |
+| long_default 409278060 / 738110873 | 64.7 / 63.6 | 64.8 / 64.1 |
+Paper scenarios unchanged: S1 0, S2 90, S3 55, S5 50, S7 60 (all best), S4 4500 (best 4430:
+the horizon gap+7 makes the severity-90 exposure urgent one day before its last day).
+Also tried: rank by criticality × releases behind; rank without the gap factor (25.7 / 42.4
+/ 31.1 / 18.6 on the slot-rich four); a capacity-aware horizon (expected wait from the
+slots of past plans per weekday) gained 1.2 % on seeds 1-3 but was not carried forward
+in time to verify on held-out quarters.

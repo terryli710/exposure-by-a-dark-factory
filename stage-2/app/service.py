@@ -1,0 +1,124 @@
+"""The service core: the state, its durable log, retries (§12) and transfer (§13).
+
+`execute` runs steps 5-7 of the §4 check order (repeated key, stale_time, state)
+for one validated mutating request. Live requests and log replay both use it.
+"""
+import json
+import os
+import sys
+import threading
+
+from . import bodies, planner
+from .state import Refusal, State
+from .store import Log, dumps, verify_export
+
+EMPTY_BASE = {"teams": [], "deployments": []}
+
+# operation name -> (body parser, apply(state, path_id, args, recorded))
+OPS = {
+    "tokens": (bodies.tokens, lambda st, pid, a, rec: st.give_token(a)),
+    "release": (bodies.release, lambda st, pid, a, rec: st.add_release(a)),
+    "advisory": (bodies.advisory, lambda st, pid, a, rec: st.add_advisory(a)),
+    "exploited": (bodies.day_only, lambda st, pid, a, rec: st.flag_exploited(pid, a)),
+    "scan": (bodies.scan, lambda st, pid, a, rec: st.scan(pid, a)),
+    "change": (bodies.change, lambda st, pid, a, rec: st.change(pid, a)),
+    "plan": (bodies.plan, lambda st, pid, a, rec: st.add_plan(a, rec, planner.plan)),
+}
+
+
+def error(code, message=None):
+    return {"error": {"code": code, "message": message or code.replace("_", " ")}}
+
+
+def execute(st, caller, method, path, key, body, op, pid, args, recorded=None):
+    """Return (status, response text, log entry or None)."""
+    st.summary_cache = None   # any write may change the summary
+    canon = dumps(body)
+    seen = st.idem.get((caller, key))
+    if seen is not None:
+        if seen[0] == method and seen[1] == path and seen[2] == canon:
+            return seen[3], seen[4], None
+        return 409, json.dumps(error("idempotency_key_reuse")), None
+    if args["day"] < st.max_day:
+        status, resp = 409, error("stale_time", "day is lower than the highest accepted day")
+    else:
+        try:
+            status, resp = OPS[op][1](st, pid, args, recorded)
+        except Refusal as r:
+            status, resp = r.status, error(r.code, r.message)
+        if status in (200, 201) and args["day"] > st.max_day:
+            st.max_day = args["day"]
+    text = json.dumps(resp)
+    st.idem[(caller, key)] = (method, path, canon, status, text)
+    entry = {"c": caller, "m": method, "p": path, "k": key, "b": body, "o": op, "i": pid}
+    if op == "plan" and status == 201:
+        entry["r"] = resp["plan"]["upgrades"]
+    return status, text, entry
+
+
+def rebuild(lines):
+    """Replay a log (list of JSON lines) into a fresh State."""
+    base = json.loads(lines[0])["base"]
+    st = State(base)
+    for line in lines[1:]:
+        e = json.loads(line)
+        args = OPS[e["o"]][0](e["b"])
+        execute(st, e["c"], e["m"], e["p"], e["k"], e["b"], e["o"], e["i"], args, e.get("r"))
+    return st
+
+
+class Service:
+    def __init__(self, data_dir):
+        self.lock = threading.Lock()
+        self.log = Log(data_dir)
+        lines = self.log.load()
+        if not lines:
+            lines = [dumps({"base": EMPTY_BASE})]
+            self.log.replace(lines)
+        else:
+            self.log.open_existing(lines)
+        self.state = rebuild(lines)
+
+    # caller holds self.lock for everything below
+    def commit(self, caller, method, path, key, body, op, pid, args):
+        try:
+            status, text, entry = execute(self.state, caller, method, path, key, body,
+                                          op, pid, args)
+        except Exception:
+            # A fault of the service, not of the request: nothing was stored, but memory
+            # may be half-changed, so restore it from the log before answering (api -> 500).
+            try:
+                self.state = rebuild(self.log.lines)
+            except Exception:
+                sys.stderr.write("state could not be rebuilt from the log; stopping\n")
+                os._exit(1)
+            raise
+        if entry is not None:
+            try:
+                self.log.append(dumps(entry))
+            except Exception:
+                # what is in memory no longer matches what is stored
+                sys.stderr.write("log write failed; stopping\n")
+                os._exit(1)
+        return status, text
+
+    def reset(self, body):
+        st = State(body)
+        self.log.replace([dumps({"base": body})])
+        self.state = st
+
+    def export(self):
+        return self.log.export_text()
+
+    def import_doc(self, doc):
+        """Return True when imported; False when the document is not ours."""
+        lines = verify_export(doc)
+        if lines is None:
+            return False
+        try:
+            st = rebuild(lines)
+        except Exception:
+            return False
+        self.log.replace(lines)
+        self.state = st
+        return True
