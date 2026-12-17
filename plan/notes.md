@@ -77,3 +77,4 @@
 - stage 3 accepted 03:07 at c609a23 (accept-check exit 0). Opened stage 4 at 03:09, ends 07:09 (4h). Up to 4 improvement attempts. Rejections: 0 (0 against-code). Last stage: repair until accepted or 5 rejections.
 - 03:13 rulings S1–S13 on auditor reading (9e19312) sent to tester and auditor (msg 18b948e0). Waiting for tester seal.
 - 03:14 S13 corrected (advisory path id 404 before body), sent to tester and auditor.
+- 03:15 S14 (late flag since read via as_of = exploited) sent; tester seal ETA 04:05.
