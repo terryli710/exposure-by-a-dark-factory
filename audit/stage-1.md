@@ -153,6 +153,10 @@ A line is marked `- [x] ... | <short hash>: <evidence>` only by the verdict.
 - [ ] 120. Import of a document the service did not produce (garbage, `{}`, `[]`, wrong types, truncated) → 422 and nothing changes | export-compare before/after
 - [ ] 121. Export/import need no token and are within the time limits at full size (export 1 s, import 10 s) | timings at full volume
 
+- [ ] 125. Under 50 parallel requests with mixed days, every refused one is exactly stale_time (or its own refusal) and changes nothing, and the highest day ends at the highest day of an accepted request (from tester; follows from 12, 26, 28) | parallel burst then summary.day and export compare against the accepted subset
+- [ ] 126. After a SIGKILL in the middle of parallel writers, retrying an unanswered request with its original key gives the request's first outcome (e.g. 201), never 409 already_released/already_exists: effect and key record are stored together (from tester; §2 "every response sent stays true" + §12 repeat recognised after a restart) | 8 writers, kill -9 mid-burst, retry every request with its key: each is either a recorded replay or a fresh success, and no effect appears twice
+- [ ] 127. A reset body, a truncated export and other documents the service did not produce are rejected by import with 422 and change nothing (from tester; §13; sharpens 120) | import(reset body), import(export[:n])
+
 ### §14
 - [ ] 122. The starting policy is a suggestion, not a requirement; decision quality is measured by the simulator (not by the auditor) | n/a — no obligation beyond rules 3/4; note only
 
