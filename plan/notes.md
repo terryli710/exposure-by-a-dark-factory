@@ -87,3 +87,5 @@
 - 05:19 tester quality prep done: measure set 24 quarters (4 profiles x default/largest x 3 seeds, start_loss offline) in tester/stage-4-quality/measure-set.json; tuning set 16 quarters + 5 paper scenarios sent to builder (4acf4731). 4be71fa at best on 4/5 scenarios.
 - 05:33 builder status: KL1 -> SAT (Glucose4 via python-sat), grid 19/24 (was 17), tester ten 4/10; NP-completeness argument (3-SAT reduction) to DECISIONS D4.8; net 0.6 s; reset frees memory; RUN.md fix; screen notes. Offer ETA 06:25. Told: go on, best partial at net.
 - 06:08 fix offer 4ee6748 (SAT completion, D4.8 NP-completeness, grid 26/30, ten 4-7/10, reset memory fixed, RUN.md, screen) sent to both judges.
+- 06:09 lead check on clean clone of 4ee6748: "claimed stage: 4 on the shipped checks" (checks/lead-s4-4ee6748). Waiting for verdicts.
+- 06:23 4ee6748 REJECTED by auditor (KL1 only, grid 16-20/24). Rejections stage 4: 2 (2 against-code) -> KL1 is a known limit from now on. Fix request for revision 3 (withdrawn count note + KL1 in NOTES) sent; tester called off.
