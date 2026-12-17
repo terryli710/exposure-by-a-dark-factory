@@ -2,8 +2,9 @@
 
 State: stage 3 opened 00:12 (ends 03:42). stage-3/ = copy of accepted stage-2 05f0c74
 (commit dad0f78). Features + tests 8c6d2d8; N2 + history c03b652; docs/load scripts fbc2d67.
-Harness on fbc2d67 (checks/builder-s3-a): claimed stage 3. Then the singleton sweep in
-planner._complete. Doing: harness on that commit, then offer to lead (msg b93603f7).
+Harness on fbc2d67 (checks/builder-s3-a) and db674ed (checks/builder-s3-b): claimed
+stage 3. Offered: the commit after db674ed (docs only). Waiting for lead's verdict;
+leave stage-3/ alone while it is judged.
 Simulator runner and the starting-policy stand-in (measurement only, outside the folder):
 run/builder/run3.py, run/builder/s3start (image builder-s3start).
 
@@ -47,6 +48,10 @@ run/builder/run3.py, run/builder/s3start (image builder-s3start).
   - Import over HTTP: 6.35 / 6.19 / 6.12 s, against 8.90 / 8.93 / 8.73 s before the N2
     changes (c03b652) on the same data. Restart to healthy 6.4 s.
   - Memory after each import: 0.95 / 1.27 / 1.31 GiB; 1.03 GiB at the end.
+  - On db674ed (lines carry the digest), IMPORTS=10, load 2.6-3.1: import 5.39, 5.26,
+    5.14, 5.19, 5.15, 5.17, 5.15, 5.18, 5.30, 5.19 s. Memory after each: 0.98, 1.30,
+    1.35, 1.32, 1.36, 1.34, 1.37, 1.37, 1.38, 1.37 GiB (level); 1.05 GiB at the end.
+    Restart 5.4 s. 500 as_of reads with 50 in flight: max 0.177 s.
   - In-process rebuild of that log: 7.9 s -> 5.0 s (decode 0.5, body checks 0.8, digest
     0.6, apply 3.0). Stage-3 logs carry the digest ("h"), so their replay skips the 0.6 s.
   - Worst answers: scan 32 ms, plan 34 ms, summary 20 ms, export 0.53 s; as_of summary
@@ -70,6 +75,6 @@ run/builder/run3.py, run/builder/s3start (image builder-s3start).
 - Rule 4 can fail when the completion deadline stops a search, for a pair that needs a
   multi-upgrade set (data built against the search only; not built). Next: arc
   consistency on version domains per deployment.
-- N2: import 6.1-6.4 s, still above the 5 s asked for. Next: replay body checks in a
+- N2: import 5.1-5.4 s (stage-3 export), still above "well under 5 s". Next: replay body checks in a
   second process, or a state snapshot in the export.
 - N3 dashboard items not done in this revision.

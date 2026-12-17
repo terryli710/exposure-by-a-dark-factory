@@ -142,7 +142,8 @@ Replay cost is per scanned package. A hot crane quarter is 54,000 scans x 30 pac
 - Closed exposures are batched per package (`Closed.add_many`).
 In-process rebuild of the 205 MB hot crane log (57,799 lines): 38.8 s profiled at first,
 then 7.9 s, now 5.1 s (decode 0.5, body checks 1.0, idempotency digest 0.6, apply 3.0).
-HTTP import numbers are in NOTES.md.
+Over HTTP at full volume: 8.9 s before, 6.1-6.4 s with a stage-2-style log (no digest),
+and 5.1-5.4 s across ten imports of a stage-3 export (NOTES.md).
 
 # Stage 2 decisions
 
