@@ -54,3 +54,5 @@
 - tester seal amended: d811595 (P8 cases), ae60773 (obligation 117 scan of unreleased = 409 per §8); digest ae7880e1… 701 tests; no code seen.
 - 01:25 builder offer aa61f7b (code db674ed). Sent to both judges; builder asked for quality analysis + N3 outside repo. N1 plan 0.07-0.1 s with 12000 freezes; N2 import 5.1-5.4 s; rule-4 completion has 0.55 s deadline (gap documented).
 - lead check clean clone aa61f7b: claimed stage 3 (checks/lead-s3-aa61f7b/report.json).
+- auditor partial on aa61f7b: rule-4 deadline finding confirmed with tools/trap3.py (built against method; counts as against-code). Verdict to follow.
+- 01:43 tester REJECT aa61f7b (115c074): F1 int32 day overflow (always), F2 rule-4 deadline (against-code). Stage-3 rejections: 1 (against-code findings: 1 — F2, auditor+tester same). Seal amendment 3 digest 700c4704 (seen code, test bugs). Fix request sent; auditor called off -> partial.
