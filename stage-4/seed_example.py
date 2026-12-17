@@ -1,11 +1,13 @@
 """Fill a running Exposure service with a realistic example, through the public API.
 
-    python3 stage-3/seed_example.py http://localhost:8080
+    python3 stage-4/seed_example.py http://localhost:8080
 
 It REPLACES all state (POST /_test/reset), then plays 40 days of a mid-size
 fleet: 4 teams, 12 deployments, packages in all four ecosystems, advisories
 (some exploited, some overdue), releases that require other packages, a yank
-and a freeze. Standard library only.
+and a freeze; and, from stage 4, an amended advisory, a withdrawn one, a late
+exploitation report (`since`), a scan the scanner delivered three days late and
+two accepted risks. Standard library only.
 The dashboard's ops token afterwards is printed at the end ("ops-demo").
 """
 import json
@@ -126,6 +128,18 @@ def main(url):
             events.append((exploited, 1, ("exploit", adv_id)))
     events.append((30, 2, ("yank", "crane", "tlscore", "3.0.13-1~deb1")))
     events.append((38, 2, ("freeze", "ledger-prod", 41, 43)))
+    # stage 4: the vendor widens the tlscore 3.x advisory and raises its severity; the
+    # dataframe advisory proves a false alarm; httpkit was exploited since day 35, reported
+    # on day 39; the label-svc scan of day 36 (logship upgraded) arrives on day 39;
+    # two teams accept a risk for a while
+    events.append((37, 3, ("amend", "EXP-2026-0163", {"severity": 91, "ranges": [
+        {"introduced": "3.0.0", "fixed": "3.0.13-1"}]})))
+    events.append((38, 3, ("withdraw", "EXP-2026-0182")))
+    events.append((39, 3, ("since", "EXP-2026-0131", 35)))
+    events.append((39, 4, ("late", "label-svc", 36, [("wren", "json-schema", "0.4.0"),
+                                                     ("plain", "logship", "1.10.2")])))
+    events.append((39, 5, ("accept", "label-svc", "EXP-2026-0178", 60, "tok-wh")))
+    events.append((40, 5, ("accept", "etl-nightly", "EXP-2026-0150", 48, "tok-data")))
     for day in range(2, 41):
         for _, _, ev in sorted(e for e in events if e[0] == day):
             if ev[0] == "adv":
@@ -135,6 +149,20 @@ def main(url):
                                                          for a, b in ranges]), "feed-demo")
             elif ev[0] == "exploit":
                 c.call("POST", f"/advisories/{ev[1]}/exploited", {"day": day}, "feed-demo")
+            elif ev[0] == "amend":
+                c.call("POST", f"/advisories/{ev[1]}/amendments", dict(ev[2], day=day),
+                       "feed-demo")
+            elif ev[0] == "withdraw":
+                c.call("POST", f"/advisories/{ev[1]}/withdrawal", {"day": day}, "feed-demo")
+            elif ev[0] == "since":
+                c.call("POST", f"/advisories/{ev[1]}/exploited", {"day": day, "since": ev[2]},
+                       "feed-demo")
+            elif ev[0] == "late":
+                c.call("POST", f"/deployments/{ev[1]}/scans", {"day": ev[2], "packages": [
+                    pkg(e, n, version=v) for e, n, v in ev[3]]}, "scan-demo")
+            elif ev[0] == "accept":
+                c.call("POST", "/acceptances", {"deployment_id": ev[1], "advisory_id": ev[2],
+                                                "day": day, "until": ev[3]}, ev[4])
             elif ev[0] == "yank":
                 c.call("POST", "/yanks", pkg(ev[1], ev[2], version=ev[3], day=day), "feed-demo")
             else:
@@ -142,7 +170,8 @@ def main(url):
                                             "until": ev[3], "day": day}, "ops-demo")
         if day >= 34:   # operations asks for a small daily plan near the end
             c.call("POST", "/plans", {"day": day, "slots": 2}, "ops-demo")
-    print(f"Seeded {url}: {len(DEPLOYMENTS)} deployments, {len(ADVISORIES)} advisories, day 40.")
+    print(f"Seeded {url}: {len(DEPLOYMENTS)} deployments, {len(ADVISORIES)} advisories, day 40"
+          " (one amended, one withdrawn, a late scan, two accepted risks).")
     print(f"Open {url.rstrip('/')}/dashboard and enter the ops token: ops-demo")
 
 
