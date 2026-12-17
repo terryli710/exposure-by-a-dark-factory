@@ -9,3 +9,5 @@
 fedf8af judged: REJECT (only finding: Bearer leniency vs R16, api.py:10). Notes N1-N5 in verdict file. Verdict committed under audit/verdicts. If a new revision arrives: re-run edges.py (auth section), oracle.py one seed with restarts, RUN.md by hand.
 
 ## 9158280 judged: ACCEPT (R16 fixed; planner/summary-cache/500 path verified). Verdict committed. Containers removed. Next: wait for lead; if a later stage-1 revision, re-run oracle with restarts + edges auth + fullsize.
+
+## bcbb4a1 judged: ACCEPT (preventive planner step rules 3/4 verified by oracle seeds 21-23 + fullsize 7,8; plan <= 71 ms at worst shape; pyc gone). Containers removed. Waiting for lead.
