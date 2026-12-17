@@ -32,3 +32,5 @@
 - improvement attempts allowed: 2
 - rejections: 0 (against-code-data only: 0)
 - carry-over notes from stage 1 (not findings): global lock; exception path rebuild under lock; log only grows; S4 overdue timing 70 short.
+- tester seal stage 2: 777b68f4653434afb1df0b9cc4c3325140452ef8 digest ab058892c080eddee86ef1711e0c52f82c66fba9fe3933178c77e20373a0f7c4 (580 tests, dashboard in Chromium 375/1280)
+- rulings Q1-Q9, Q10-Q11; opened to builder 23:06

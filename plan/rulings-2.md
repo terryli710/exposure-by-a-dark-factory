@@ -29,3 +29,9 @@ Basis: auditor reading at a44c465 (audit/stage-2.md, B1–B20). Stage-1 rulings 
 - (f) Putting the token in a URL is a NOTE, not a finding (no sentence requires otherwise); builder should still send it only in the Authorization header.
 
 **Q9 small ones.** Confirmed: (B8) advisory_id unique across ecosystems; (B9) `ecosystem` filters before `after`/`limit`, `has_more` over the filtered list; (B16) plan upgrade order unspecified, compare as a set keyed (deployment_id, ecosystem, package); (B17) no volume limit on yanks/freezes is validated; (B18) yank of a never-released package or ecosystem → 409 unknown_release; (B19) freeze `from` is compared only with the request's `day`; (B13) freezes are never withdrawn, any number, identical ones allowed (201 each with new keys); a freeze does not change plans already stored.
+
+## Additions after tester's seal (777b68f)
+
+**Q10** `dashboard-refresh` "Reads the fleet again, keeping the token and the ecosystem filter": refresh reads with the token that last opened the fleet successfully, and the current filter; it does not clear the token field. If the field was edited after opening, the field's new value is used only by `dashboard-open`. ASSUMPTION; not a rejection ground either way.
+
+**Q11** Dispatch "clear in every state, at phone and desktop width": no horizontal scrolling of the page at 375 px, all controls inside the viewport and usable; the rest judged by hand from screenshots (desktop 1280 px). Tester's reading confirmed.
