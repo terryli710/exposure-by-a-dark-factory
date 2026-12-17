@@ -1,0 +1,138 @@
+"""Daily patch planning (spec §10, rules 3 and 4 of §1, quality per §11).
+
+Candidates are (deployment, package) pairs where the deployment's windows include
+the plan's day and some released version newer than the one it runs lies outside
+every range of at least one open exposure on that pair (closes it). Every such
+pair is a candidate, so the plan is short of `slots` only when none is left
+(rule 4). For each pair the version is the allowed one with the least weight left
+over the horizon until the deployment's next window; pairs are ranked by the
+weight removed over that horizon (exposures closed minus exposures opened).
+"""
+from bisect import bisect_left, bisect_right
+
+import numpy as np
+
+from .validate import vstr
+
+
+def _next_gap(windows, day):
+    wins = set(windows)
+    for k in range(1, 8):
+        if (day + k) % 7 in wins:
+            return k
+    return 7
+
+
+class _PackageView:
+    """Release index intervals of every advisory of one package, for one plan."""
+
+    def __init__(self, state, pkg, day):
+        self.rel = state.releases[pkg]
+        n = len(self.rel)
+        self.n = n
+        self.adv_ids = list(state.adv_by_pkg.get(pkg, ()))
+        self.adv_index = {a: i for i, a in enumerate(self.adv_ids)}
+        lo, hi, owner = [], [], []
+        per_day = []
+        for i, adv_id in enumerate(self.adv_ids):
+            adv = state.advisories[adv_id]
+            spans = []
+            for intro, fixed in adv.ranges:
+                a = 0 if intro is None else bisect_left(self.rel, intro)
+                b = n if fixed is None else bisect_left(self.rel, fixed)
+                if a < b:
+                    spans.append((a, b))
+            spans.sort()
+            merged = []
+            for a, b in spans:
+                if merged and a <= merged[-1][1]:
+                    if b > merged[-1][1]:
+                        merged[-1][1] = b
+                else:
+                    merged.append([a, b])
+            for a, b in merged:
+                lo.append(a)
+                hi.append(b)
+                owner.append(i)
+            ex = 10 if adv.exploited_day is not None and adv.exploited_day <= day else 1
+            per_day.append(adv.severity * ex)
+        self.lo = np.array(lo, dtype=np.int64)
+        self.hi = np.array(hi, dtype=np.int64)
+        self.owner = np.array(owner, dtype=np.int64)
+        self.per_day = np.array(per_day, dtype=np.float64)
+        self.base = self.spread(self.per_day)   # per-day weight of each version (crit 1)
+        self._cover = {}
+
+    def spread(self, adv_weights):
+        """Sum of adv_weights of the advisories containing each release index."""
+        if len(self.lo) == 0:
+            return np.zeros(self.n, dtype=np.float64)
+        w = adv_weights[self.owner]
+        d = (np.bincount(self.lo, weights=w, minlength=self.n + 1)
+             - np.bincount(self.hi, weights=w, minlength=self.n + 1))
+        return np.cumsum(d[: self.n])
+
+    def cover(self, cur_index):
+        """For each release index: how many advisories containing cur also contain it."""
+        got = self._cover.get(cur_index)
+        if got is None:
+            inside = (self.lo <= cur_index) & (cur_index < self.hi)
+            has = np.zeros(len(self.adv_ids), dtype=np.float64)
+            has[self.owner[inside]] = 1.0
+            got = self.spread(has)
+            self._cover[cur_index] = got
+        return got
+
+
+def plan(state, day, slots):
+    if slots == 0:
+        return []
+    weekday = day % 7
+    views = {}
+    candidates = []
+    for dep_id in state.dep_order:
+        dep = state.deployments[dep_id]
+        if weekday not in dep.windows:
+            continue
+        gap = _next_gap(dep.windows, day)
+        last = day + gap - 1
+        for pkg, advs in state.open[dep_id].items():
+            if not advs:
+                continue
+            rel = state.releases[pkg]
+            cur = dep.packages[pkg]
+            start = bisect_right(rel, cur)
+            if start >= len(rel):
+                continue
+            view = views.get(pkg)
+            if view is None:
+                view = views[pkg] = _PackageView(state, pkg, day)
+            cur_index = bisect_left(rel, cur)
+            cover = view.cover(cur_index)[start:]
+            allowed = cover < len(advs) - 0.5
+            if not allowed.any():
+                continue
+            cost = view.base[start:] * gap
+            before = 0
+            extra = None
+            for adv_id, exp in advs.items():
+                i = view.adv_index[adv_id]
+                m = int(view.per_day[i])
+                late = max(0, min(gap, last - exp.fix_by))
+                before += m * (gap + 4 * late)
+                if late:
+                    if extra is None:
+                        extra = np.zeros(len(view.adv_ids), dtype=np.float64)
+                    extra[i] = 4.0 * m * late
+            if extra is not None:
+                cost = cost + view.spread(extra)[start:]
+            masked = np.where(allowed, cost, np.inf)
+            best = float(masked.min())
+            # among equally good versions take the newest
+            idx = int(np.flatnonzero(masked == best)[-1])
+            benefit = dep.criticality * (before - int(round(best)))
+            candidates.append((-benefit, dep_id, pkg, rel[start + idx]))
+    candidates.sort(key=lambda c: (c[0], c[1], c[2]))
+    chosen = candidates[:slots]
+    chosen.sort(key=lambda c: (c[1], c[2]))
+    return [{"deployment_id": d, "package": p, "version": vstr(v)} for _, d, p, v in chosen]
