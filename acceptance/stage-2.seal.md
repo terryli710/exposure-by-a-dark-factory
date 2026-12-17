@@ -176,3 +176,11 @@ The auditor added obligations 115 and 116 (audit/stage-2.md at 6d0b2db) from the
 - Checked on the stand-in page: 9/9 passed.
 
 **Summary now: 116 obligations; 109 with a test, 7 without (unchanged).**
+
+## Amendment 2 (after code was seen: revision 2a7713b)
+`test_yank_freeze.py::test_yank_refusals` had one wrong line. It expected `POST /yanks {"package": "libz", "version": "2.0.0"}` (plain) to be 422,
+but `2.0.0` is a plain version (stage-1 §3 "MAJOR.MINOR.PATCH"; stage-2 "plain: As §3"). Never released in plain, it is
+409 unknown_release ("A version that has not been released is 409 unknown_release"), which is what 2a7713b answers. The line now
+expects 409 unknown_release, and a new line expects `"2.0"` (not a plain version) to be 422 validation_failed. Only that file changed.
+The test count is unchanged: 580. The obligation map is unchanged.
+**New digest: 74ba0d0d2687a9eaceaa21ec53860c6514d58a7f07aa80ccab4b0fdc44493d85** (25 files, same command as above).
