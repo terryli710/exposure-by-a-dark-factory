@@ -30,7 +30,16 @@ bound and for the clock that only guards the one-second limit.
 import time
 from bisect import bisect_left, bisect_right
 
+from .cdcl import CDCL
 from .rule3 import Exhausted, in_range
+
+MAC_NODES = 200     # search nodes before a question goes to the conflict-learning search
+MAC_WORK = 20000    # value checks the arc-consistent search may spend before that
+STRICT = False      # tests: fail loudly if a search ever returns a set the check refuses
+
+
+class _Budget(Exception):
+    pass
 
 
 class _Val:
@@ -101,6 +110,7 @@ class Solver:
         self.consistent = None
         self.covers = {}               # (x, y) -> (y's value list, its _Cover on x)
         self.forced = {}               # package -> (least moved cost, _excluded of moved)
+        self.work_limit = None         # set while the budgeted arc-consistent search runs
 
     # ---- domains --------------------------------------------------------------
     def _values(self, x):
@@ -189,6 +199,8 @@ class Solver:
         self.nodes += len(dx) + 1
         if time.monotonic() > self.deadline:
             raise Exhausted()
+        if self.work_limit is not None and self.nodes > self.work_limit:
+            raise _Budget()
         stay_y = bool(dy) and not dy[0].moved
         vers = None
         cover = None
@@ -291,8 +303,21 @@ class Solver:
             return None
         if not self._propagate(dom, [(y, pkg) for y in self.nbr[pkg]]):
             return None
-        got = self._search(dom, room)
+        # A short search that keeps arc consistency settles most questions; one it does
+        # not settle within MAC_NODES goes to the conflict-learning search (cdcl.py).
+        self.budget = MAC_NODES
+        self.work_limit = self.nodes + MAC_WORK
+        try:
+            got = self._search(dom, room)
+        except _Budget:
+            got = CDCL(dom, room, self.deadline).solve()
+        finally:
+            self.work_limit = None
         if got is None:
+            return None
+        if self._broken(got, dom) is not None or sum(a.cost for a in got.values()) > room:
+            if STRICT:
+                raise AssertionError("completion search returned a set that breaks a rule")
             return None
         return {x: a.ver for x, a in got.items() if a.moved and x not in self.fixed}
 
@@ -330,6 +355,9 @@ class Solver:
 
     def _search(self, dom, room):
         self._tick()
+        self.budget -= 1
+        if self.budget < 0:
+            raise _Budget()
         if sum(min(a.cost for a in vals) for vals in dom.values()) > room:
             return None
         pick = {x: (vals[0] if len(vals) == 1 or not vals[0].moved else None)

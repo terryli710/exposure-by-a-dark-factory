@@ -200,7 +200,7 @@ RANKED_SECONDS = 0.25     # ranked phase and joins end this long after the plan 
 QUICK_NODES = 16          # forced-move nodes for a pair before the exact search takes it
 # Only a safety net for the one-second limit: DECISIONS.md "Rule 4" shows what it takes
 # to reach it and what the plan is then.
-COMPLETE_SECONDS = 0.8
+COMPLETE_SECONDS = 0.7
 
 
 def _version_order(masked):
@@ -316,19 +316,20 @@ def _complete(p, pairs, orders):
     """Rule 4 (P3): while slots are left, every (deployment in window, package with
     an open exposure some allowed version closes) not yet upgraded is searched for
     any allowed set that closes one. A pair found without such a set stays without
-    one when more upgrades are added (DECISIONS.md), so one pass is enough."""
+    one when more upgrades are added (DECISIONS.md), so one pass is enough.
+
+    First pass: every pair gets a short forced-move search (rule3.DepSearch, complete
+    when it ends within QUICK_NODES). Second pass: the pairs it did not settle go to the
+    exact search (complete.Solver), deployments with fewer packages first, so that one
+    hard deployment cannot use the time of easy ones. Deployments that run the same
+    versions with the same plan upgrades share one Solver. Every set is checked against
+    rule 3 (rule3.DepSearch.violation) before it is added."""
     build = p.build
     build.deadline = p.start + COMPLETE_SECONDS
-    # Each pair gets a short forced-move search (rule3.DepSearch, complete when it ends
-    # within QUICK_NODES); when that does not settle it, the exact constraint search of
-    # complete.Solver takes it and every later pair of that deployment. Deployments that
-    # run the same versions with the same plan upgrades share one Solver.
-    solvers = {}     # (packages run, plan upgrades there, plan units) -> Solver
-    by_dep = {}      # dep id -> (plan units, plan upgrades there, Solver)
-    shared = {}
-    requirers = None
+    rest = []
+    deferred = set()     # (packages run, plan upgrades there, plan units) sent to pass two
     try:
-        for (dep, pkg, _before, _masked, start), order in zip(pairs, orders):
+        for n, ((dep, pkg, _before, _masked, start), order) in enumerate(zip(pairs, orders)):
             room = p.slots - build.used
             if room <= 0:
                 return
@@ -337,37 +338,59 @@ def _complete(p, pairs, orders):
             rel = p.state.releases[pkg]
             closing = [rel[start + int(i)] for i in order]
             fixed = build.assign.get(dep.id, {})
-            known = by_dep.get(dep.id)
-            if known is not None and (known[0], known[1]) != (len(build.units), len(fixed)):
-                known = None
-            if known is None and solvers:
-                key = (frozenset(dep.packages.items()), frozenset(fixed.items()),
-                       len(build.units))
-                if key in solvers:
-                    known = by_dep[dep.id] = (len(build.units), len(fixed), solvers[key])
-            if known is None:
-                s = p.search_for(dep)
-                build.nodes, build.limit = 0, QUICK_NODES
-                try:
-                    got = s.find(pkg, s.distinct(pkg, closing, s.fixed), room)
-                except Exhausted:
-                    if time.monotonic() > build.deadline:
-                        raise
-                    if requirers is None:
-                        requirers = _requirers(p.state)
-                    key = (frozenset(dep.packages.items()), frozenset(fixed.items()),
-                           len(build.units))
-                    solver = solvers.get(key)
-                    if solver is None:
-                        solver = solvers[key] = Solver(p.state, dep, build, requirers,
-                                                       build.deadline, shared)
-                    known = by_dep[dep.id] = (len(build.units), len(fixed), solver)
-            if known is not None:
-                got = known[2].find(pkg, closing, room)
+            key = (frozenset(dep.packages.items()), frozenset(fixed.items()),
+                   len(build.units))
+            if key in deferred:      # the same question shape already needs the exact search
+                rest.append((len(dep.packages), n, dep, pkg, closing))
+                continue
+            s = p.search_for(dep)
+            build.nodes, build.limit = 0, QUICK_NODES
+            try:
+                got = s.find(pkg, s.distinct(pkg, closing, s.fixed), room)
+            except Exhausted:
+                if time.monotonic() > build.deadline:
+                    raise
+                deferred.add(key)
+                rest.append((len(dep.packages), n, dep, pkg, closing))
+                continue
             if got is not None:
-                p.add(dep, got)
+                _add_checked(p, dep, got)
+        rest.sort(key=lambda t: (t[0], t[1]))
+        solvers = {}     # (packages run, plan upgrades there, plan units) -> Solver
+        shared = {}
+        requirers = _requirers(p.state) if rest else None
+        for _size, _n, dep, pkg, closing in rest:
+            room = p.slots - build.used
+            if room <= 0:
+                return
+            if build.taken(dep.id, pkg):
+                continue
+            fixed = build.assign.get(dep.id, {})
+            key = (frozenset(dep.packages.items()), frozenset(fixed.items()),
+                   len(build.units))
+            solver = solvers.get(key)
+            if solver is None:
+                solver = solvers[key] = Solver(p.state, dep, build, requirers,
+                                               build.deadline, shared)
+            got = solver.find(pkg, closing, room)
+            if got is not None:
+                _add_checked(p, dep, got)
     except Exhausted:
         return   # the safety net; see DECISIONS.md "Rule 4": rule 3 still holds
+
+
+def _add_checked(p, dep, got):
+    """Add a set the completion found, after rule 3's own check on it: newer, unyanked
+    versions, requirements and slots (never trusting the search for rule 3)."""
+    st = p.state
+    for pkg, ver in got.items():
+        if ver <= dep.packages[pkg] or ver in st.yanked.get(pkg, ()):
+            return
+    s = p.search_for(dep)
+    if (s.violation({**s.fixed, **got}) is not None
+            or p.build.used + p.build.cost(got) > p.slots):
+        return
+    p.add(dep, got)
 
 
 def _requirers(state):
