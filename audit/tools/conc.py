@@ -75,7 +75,7 @@ for key, (body, resp) in res.items():
     r = post('/releases', 'F', body, key)
     if resp is None:
         unans += 1
-        if r[0] != 201 or r[1] != {'release': {**body}}: bad += 1; print('  unanswered retry', key, r)
+        if r[0] != 201 or r[1] != {'release': {'ecosystem': 'plain', **body}}: bad += 1; print('  unanswered retry', key, r)
     elif r != resp: bad += 1; print('  answered mismatch', key, resp, r)
 print('  kill test: %d requests, %d unanswered, bad=%d' % (len(res), unans, bad))
 ok('kill retry', bad == 0)
