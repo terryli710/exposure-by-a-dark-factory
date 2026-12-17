@@ -1,9 +1,30 @@
 # builder notes — stage 4
 
-State (04:50): stage 4 opened 03:09 (builder start 03:26); last stage, ends 07:09.
-stage-4/ = copy of accepted stage-3 c609a23 (commit 7d814b7). Commits: 99a1d9a (all of
-stage-4.md), c46dbd9 (limits), 8fe77a9 (kill4), 12a4cc0 (KL1 local search), 217faa7
-(dashboard + example), then the docs commit offered to lead. Waiting for verdicts.
+State (06:10): 4be71fa was REJECTED (auditor KL1, against-code 1 of 2). Lead's fix requests:
+c543311c (change approach, screen notes), fdaf9fc9 (tester partial: KL1 under load, RUN.md
+test command without numpy, reset memory, speed notes) and cee15814 (go on; offer by 06:25;
+at the net never 0 upgrades; D4.8 proof). Fix revision committed 62c52d8, 872818a, f31840d and
+the docs commit after them; offered to auditor+tester+lead; waiting for verdicts.
+- KL1: lsearch.py and cdcl.py removed; satsearch.py (Glucose 4, order encoding) after MAC.
+  D4.8 has the NP-completeness proof, measurements and the grid. Rule4SatSearch test found
+  an encoding bug (range below every value of y gave the literal -True), fixed.
+- satsearch: Glucose 4 on the question as it comes (0.15 s), then 0.1 s restarts on shuffled
+  copies, Glucose 4 and MapleLCMDistChronoBT in two threads, until the net.
+- Net COMPLETE_SECONDS kept at 0.7 (0.6 tried: lost grid cases; status to lead said 0.6).
+- Reset memory: after reset no ndarray and only about 134k Python blocks live (debug copy), so
+  no old state was held; the RSS was malloc's per-thread arenas. Fixed with
+  ENV MALLOC_ARENA_MAX=2 (Dockerfile) plus service._release (gc + malloc_trim). Ten
+  full_volume4 runs: see DECISIONS D4.8 "Reset memory".
+- Grid on the offered build: 26/30; tester's ten 4, 6, 7 of 10 (D4.8 Grid). KL1 narrowed, not closed.
+- conftest: test_timeline.py also ignored without numpy (61/64 HTTP tests collect, 0 errors).
+- Screen: GET /dashboard/notes (app/notes.py), amended tag, withdrawn count, Act-first
+  action (closing version + days overdue), plain error words, trend first on phone, no gap.
+- "never 0 upgrades at the net": cannot be met in general (D4.8 "At the net"): the
+  non-empty-set question is as hard (Glucose 1 s stop on q_0, q_1, q_4, q_7). Say so in offer.
+- Known limit KL1 still open on the fix (ten: 4/6/7 of 10): it is the first item if a next
+  revision is asked for.
+- Quality (tester's tuning set 4acf4731) waits until the fix is judged; scratch in builder/q4.
+Scratch: run/builder/kl1 (grid.sh, grid2.txt, qs/ dumped questions, bench*.py).
 
 ## Stage-3 assumptions the stage-4 text no longer guarantees (each dealt with in 99a1d9a)
 1. An advisory's ranges and severity never change (stage-3 state.py Advisory, "severity,

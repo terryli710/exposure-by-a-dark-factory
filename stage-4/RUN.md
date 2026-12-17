@@ -48,7 +48,7 @@ EXPOSURE_URL=http://localhost:8080 python -m pytest -q stage-4/tests
 
 `tests/test_internal.py` (fault handling), `tests/test_versions.py` (version grammar and
 order), `tests/test_rule4.py` (rule 4 against a brute-force oracle, the trap cases, the
-local search and the planted instances of known limit KL1) and `tests/test_timeline.py`
+SAT search against trying every assignment and the planted instances of KL1) and `tests/test_timeline.py`
 (exposure runs worked out step by step, after late scans and from scratch, all equal) run
 in-process. They import `app/`, which needs numpy. Without numpy, pytest leaves them out and
 names them in the report header. Run them inside the image built above:
@@ -72,9 +72,9 @@ Layout:
 | `app/reads.py` | `/exposures` and `/summary` over the runs, with `as_of` and `known` |
 | `app/planner.py` | Daily plans with shared slots, yanks, freezes, accepted exposures left off |
 | `app/rule3.py` | Rule 3 with requirements: the search for allowed sets of upgrades |
-| `app/complete.py` | Rule 4 completion: the exact search for an allowed set of one deployment (arc consistency, cost bound, budgeted search) |
-| `app/lsearch.py` | A short local search `complete.py` tries before the learning search |
-| `app/cdcl.py` | The conflict-learning search `complete.py` hands hard questions to |
+| `app/complete.py` | Rule 4 completion: the exact search for an allowed set of one deployment (arc consistency, cost bound, short search) |
+| `app/satsearch.py` | The SAT encoding of one completion question, solved by Glucose 4 (python-sat) when the short search does not settle it |
+| `app/notes.py` | `GET /dashboard/notes` (operations token): amended days, withdrawn count, closing version per open exposure, for the screen |
 | `app/graph.py` | Requirement edges and `via` |
 | `app/store.py` | Durable log and export formats |
 | `app/dashboard.py` | The self-contained `/dashboard` page |

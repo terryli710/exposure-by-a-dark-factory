@@ -73,7 +73,7 @@
 - Import lets the old state go before it builds the new one (c46dbd9). This keeps the peak
   memory at one state.
 
-## D4.6 KL1: local search before the learning search (app/lsearch.py; 12a4cc0)
+## D4.6 KL1: local search before the learning search (app/lsearch.py; 12a4cc0) — replaced by D4.8
 - What stays: the arc-consistent search with its budget, then `cdcl.CDCL` (complete), all
   under the 0.7 s net. Every answer is re-checked for rule 3 and the room.
 - Added: `lsearch.search` runs between them, for 0.05 s or 3000 steps per question.
@@ -106,6 +106,158 @@
   took 8.66 s once. Both are inside the 10 s limit but over half of it.
 - kill4: the service was killed with SIGKILL during mixed stage-4 writes. After restart,
   82,890 answers and settled known reads were sent again, with 0 mismatches.
+
+## D4.8 KL1, change of approach: a compiled SAT solver (app/satsearch.py; lead's fix request on 4be71fa)
+- Removed: `lsearch.py` (local search) and `cdcl.py` (the pure-Python learning search).
+  The pipeline is now arc consistency (AC-3), then the short search that keeps arc consistency
+  (MAC_NODES, MAC_WORK), then `satsearch.solve`. Every answer is still re-checked against
+  rule 3 (`_broken`, then `rule3.DepSearch.violation` in `_add_checked`) and the room.
+- Encoding (order encoding):
+  - g(x, k) means "x is at value k or later" in x's version order.
+  - Each requirement range becomes the interval [lo, hi) of y's values, written as two binary
+    clauses.
+  - The stay–stay exemption: when a and y can both stay, the clause is "y stays or y >= lo".
+  - A range that no value of y meets forbids a (the clause [-a]).
+  - The room is a sequential counter over one "moves" literal per package.
+  - Solvers: Glucose 4 and MapleLCMDistChronoBT, through python-sat 1.8.dev16, installed
+    when the image is built.
+  - Runs: first Glucose 4 on the question as it comes (`FIRST_SECONDS` 0.15 s). It settles
+    most questions in milliseconds. Then two threads, one per solver, run short runs
+    (`SLICE_SECONDS` 0.1 s each) on copies with the variables renamed and the clauses
+    reordered at random. The solvers release the GIL while they search. Solve times are
+    heavy-tailed (table below), so many short runs in different orders find more than one
+    long run. Every run is exact, so the first answer counts: a model (re-checked) or a proof
+    that none exists. No new copy starts when less than half a slice is left, so the plan
+    ends at about 0.72 s and not past it.
+  - The plan's net stops a run through `interrupt` from a timer. A run answers found, none
+    (proved) or stopped.
+- Tested:
+  - `Rule4SatSearch`: 400 random 5-package questions, with stay values that carry
+    requirements, open-ended ranges and a room from 0 to 4. The answer equals brute force.
+    This test found the [-a] case above (fixed before the offer).
+  - `test_random_worlds_with_only_the_sat_search`: the MAC budget is set to 0, and rule 3
+    holds on random worlds.
+  - `Rule4SatRestarts`: 150 random questions through the shuffled restarts alone. The answer
+    equals brute force, so the renaming back is exact.
+- Net: `COMPLETE_SECONDS` stays 0.7 s. I tried 0.6 s. On the grid at load about 3 it lost
+  cases that 0.7 s finds (found at 0.62-0.68 s), and a scan behind a plan answered within
+  1 s at either value. So I kept 0.7 s. A scan that arrives behind a plan at the net waits up
+  to about 0.73 s (note, under the 1 s limit).
+
+### Why no method meets every instance: the question is NP-complete
+Rule 4's question is: does some set of upgrades of one deployment, which rule 3 allows, close
+a given open exposure within the room? Membership in NP: a set is checked in polynomial time.
+Hardness, from 3-SAT with variables v1..vn and clauses C1..Cm:
+- Each variable vi becomes a package Vi that runs 1.0.0, with releases 2.0.0 ("true") and
+  3.0.0 ("false").
+- Each clause Cj becomes a package Cj that runs 1.0.0. It has one release per literal of
+  the clause: 2.0.0, 3.0.0 and 4.0.0. The release for literal vi requires Vi in
+  [2.0.0, 3.0.0); the release for literal not-vi requires Vi in [3.0.0, 4.0.0).
+- A package T runs 1.0.0. An advisory covers T below 2.0.0. T 2.0.0 requires every Cj at
+  2.0.0 or newer.
+- There are no other requirements, and the room is n + m + 1.
+
+A closing set must move T to 2.0.0, its only closing version. Then every Cj must move to the
+release of one literal, and every Vi it names must move to the version that makes that
+literal true. A Vi has one version, so its literals agree. Hence a closing set exists exactly
+when the formula is satisfiable. A staying package carries no requirement, so the stay–stay
+exemption plays no part.
+
+The instance has n + m + 1 packages and 2n + 3m + 1 releases. So unless P = NP, no method
+answers every instance within any fixed time. The net stays as the guard of the one-second
+limit.
+
+### Measured: the questions csp4 builds are hard for leading solvers too
+- I dumped the 11 questions that reached the net in the csp4 grid and the tester's ten
+  (scratch, outside the repository). Each is 30 packages and 1,499–2,999 values after arc
+  consistency.
+- I ran them in one container with --cpus 2 and no other load.
+
+| question (csp4 case) | Glucose 4 | Glucose 3 | MapleCB | MiniSat | CaDiCaL 1.9.5 |
+|---|---|---|---|---|---|
+| q_7 (15/30/50/25/50/3) | 8.8 s | > 3 s | > 12 s | > 3 s | 45.7 s |
+| q_8 (16/30/50/25/50/3) | > 12 s | > 3 s | > 12 s | > 3 s | 23.2 s |
+| q_1 (5/30/80/25/50/4) | > 3 s | > 3 s | > 3 s | > 3 s | — |
+| q_4 (5/30/100/25/50/4) | > 3 s | > 3 s | 0.94 s | > 3 s | — |
+| q_0 (5/30/90/25/50/4) | > 3 s | > 3 s | 0.03 s | > 3 s | — |
+
+- A full support encoding (the clauses of arc consistency, 1.9–7.1 M literals) is slower:
+  > 5 s on 5 of 6.
+- Shuffling variables and clauses and trying 8 orders × 2 solvers, 1 s each, solves q_0, q_2
+  and q_7 only in some orders, and q_4 and q_8 in none.
+- The solve time is heavy-tailed. That is why the restarts above help (offline, 0.6 s each:
+  7-8 of the 11 found, against 4 with one Glucose run), and also why no portfolio within
+  the net finds every case.
+
+### At the net (lead: "answer with the best partial set that rule 3 allows, never with 0 upgrades")
+- When the net stops the completion, the plan keeps every set it has already added, from
+  the ranked phase, the joins and the completion. Each was checked against rule 3 and
+  the room, so the plan as answered is rule-3 valid.
+- Rule 3 still holds always.
+- Rule 4 is broken in exactly the cases where a closing set exists and was not found in
+  time.
+- A plan with 0 upgrades at the net cannot always be avoided. On the csp4 questions, every
+  package's moved versions require other packages to move. So the weaker question, "does any
+  non-empty set of upgrades that rule 3 allows exist?", is as hard as the closing question.
+  Asked of the same dumped questions with the target left staying, Glucose 4 stopped at
+  1 s on q_0, q_1, q_4 and q_7. The same 3-SAT reduction makes this question NP-complete
+  too: drop T and require every Cj to move.
+- Adding such an upgrade also would not close anything: rule 4 asks for closing sets.
+- What the service does: it answers at the net with the sets it has. It never invents
+  upgrades that close nothing.
+
+### Grid (csp4 `seed 30 V 25 50 K`, the offered build, load written beside it)
+Build = this revision (Dockerfile as offered), --cpus 2 --memory 3g, csp4 run as the dispatch
+names it, one case at a time. Load average from `uptime` beside each run.
+
+Run A, 05:56-06:00, load 2.28-2.27 (`grid4.txt`, scratch). Each cell gives the plan time and
+whether the planted exposure was closed (✓) or the plan stopped at the net with 0 upgrades (✗).
+
+| seed/V | K3 | K4 | K5 | K6 | K7 |
+|---|---|---|---|---|---|
+| 3/80 | 0.17 ✓ | 0.54 ✓ | 0.12 ✓ | 0.10 ✓ | 0.12 ✓ |
+| 3/90 | 0.29 ✓ | 0.30 ✓ | 0.11 ✓ | 0.12 ✓ | 0.13 ✓ |
+| 3/100 | 0.14 ✓ | 0.73 ✗ | 0.13 ✓ | 0.13 ✓ | 0.14 ✓ |
+| 5/80 | 0.26 ✓ | 0.30 ✓ | 0.33 ✓ | 0.32 ✓ | 0.18 ✓ |
+| 5/90 | 0.26 ✓ | 0.77 ✗ | 0.71 ✗ | 0.41 ✓ | 0.18 ✓ |
+| 5/100 | 0.24 ✓ | 0.74 ✗ | 0.45 ✓ | 0.35 ✓ | 0.35 ✓ |
+
+Grid: 26 of 30 closed (4be71fa: 16 of 30 in grid2, load 2.6-3.6). The auditor's K3-K6
+slice: 20 of 24. Every plan answered within 0.77 s.
+
+The tester's ten (seed/V/K), in three runs on this code. The runs differ because the
+service's set order changes with each process's hash seed (heavy tails, above):
+
+| case | run A (load 2.3) | run B (load 2.3, MALLOC_ARENA_MAX=8) | run C (load 2.3) |
+|---|---|---|---|
+| 3/50/3 | ✗ 0.72 | ✗ 0.74 | ✓ 0.27 |
+| 13/50/3 | ✗ 0.72 | ✓ 0.62 | ✗ 0.72 |
+| 15/50/3 | ✗ 0.72 | ✗ 0.71 | ✗ 0.71 |
+| 16/50/3 | ✗ 0.71 | ✗ 0.73 | ✗ 0.74 |
+| 13/50/4 | ✗ 0.72 | ✓ 0.38 | ✓ 0.39 |
+| 15/50/4 | ✓ 0.09 | ✓ 0.40 | ✓ 0.47 |
+| 16/50/6 | ✓ 0.09 | ✓ 0.18 | ✓ 0.11 |
+| 5/90/5 | ✗ 0.71 | ✗ 0.73 | ✓ 0.12 |
+| 7/100/3 | ✓ 0.28 | ✓ 0.21 | ✓ 0.18 |
+| 5/90/3 | ✓ 0.25 | ✓ 0.70 | ✓ 0.12 |
+
+Ten: 4, 6 and 7 of 10 (4be71fa: 4 of 10 in grid2). The questions behind 15/50/3 and 16/50/3
+took Glucose 4 8.8 s and more than 12 s alone (table above). KL1 is therefore narrowed but not
+closed. It stays a known limit of the shape "planted random CSP at the full size", and the
+proof above shows that no method closes it for every instance within a fixed time.
+
+### Reset memory (tester's note on 4be71fa: 2.0-2.36 GiB, OOM)
+- Cause: no old data was held. In a debug copy, after three full_volume4 runs and a tiny
+  reset, no numpy array was alive and Python held about 134k blocks. Yet RSS stayed at
+  710 MB, because glibc keeps one heap arena per request thread (up to 8 × cores) and frees
+  into the arena that served the thread.
+- Fix: `ENV MALLOC_ARENA_MAX=2` (Dockerfile), and `service._release()` (gc, then malloc_trim)
+  when a reset or an import drops the old state, which is set to None before the new one is
+  built. Regression test: `test_reset_lets_the_old_state_go` (the old State is collected).
+- Measured on this build (--cpus 2 --memory 3g, `full_volume4.py hot 60 0.3 0.1` ten times,
+  each run a full-size reset): RSS after runs 1-10 was 403, 417, 417, 403, 417, 403, 430,
+  403, 418 and 403 MB, then 234 MB after a tiny reset. Before: 687 rising to 1014 MB, and
+  864 MB after a tiny reset.
 
 # Stage 3 decisions
 
