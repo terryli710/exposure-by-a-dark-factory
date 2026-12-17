@@ -1,0 +1,6 @@
+# auditor notes
+- Stage 1 opened 21:07. Wrote audit/stage-1.md (124 obligations, A1-A18 ambiguities, S1-S22 sequences). No code yet.
+- Waiting: lead rulings in plan/rulings-1.md; builder revision (hash from lead).
+- Open findings: none.
+- Ports 18400-18499; containers named auditor-*; --cpus 2 --memory 3g.
+- When revision arrives: fresh clone, build, check obligations vs own model (python oracle in audit/tools/), full-size run, restart/kill -9, write verdict audit/verdicts/stage-1-<hash>.md.
