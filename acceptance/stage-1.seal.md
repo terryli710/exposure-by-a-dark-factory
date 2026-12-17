@@ -160,8 +160,11 @@ T=test_transfer, RND=test_random, RS=test_restart, C=test_concurrency, S=test_sc
 122. §14 policy is not a requirement — no test (quality measured separately with the simulator)
 123. RUN.md by a stranger — judging step (tester step 2), auditor's to prove
 124. no screen at stage 1 — nothing to test
+125. (added by auditor, 58f1587) parallel mixed days: refusals exactly stale_time, nothing changes, highest day = highest accepted — C::test_parallel_stale_race
+126. (added, 58f1587) after SIGKILL during parallel writers, retry with original key gives first outcome — RS::test_kill_during_concurrent_writes
+127. (added, 58f1587) reset body / truncated export imported → 422, nothing changes — T::test_import_reset_document, T::test_import_truncated_export
 
-**Counts:** 124 obligations; 117 with at least one test; 7 without (13, 14 RUN.md part, 20, 122, 123, 124 — none
+**Counts:** 127 obligations (125–127 added by the auditor after the seal; suite unchanged, same digest); 120 with at least one test; 7 without (13, 14 RUN.md part, 20, 122, 123, 124 — none
 observable from outside or n/a; 20 is covered by the isolated check command, and 14/123 by the judging procedure).
 
 ## Rules the suite tests that the reading does not list as such
