@@ -39,3 +39,4 @@
 - offer 1 stage 2: 2a7713ba9348172479c02785020f3ad40005549f at 23:32; builder self-reported hot-crane import 9.7-10.0 s
 - tester ACCEPT 2a7713b (7dfc756); seal amendment 2 0a9ba31 digest 74ba0d0d… (own test error). import: tool data 0.3 s, random full 5.1-5.2 s (note), hot crane 9.6-11.6 s only under others load (note). quality: mean 51.9, worst 20.7 tiny_shift; T4 freeze = start (200 vs best 60).
 - builder attempt 1 (scratch): freeze gap -> T4 at best; tuning set 601.1 -> 601.1 (no change); import hot crane 11.5-11.9 s (offer, load 5) -> 7.9-9.2 s. Told builder: commit freeze gap + import change, no shared greedy, offer by 00:05.
+- offer stage 2 attempt 1: 698fabafb4a83719facfa67fc78312a7f61cc5e6 at 23:57 (called final). builder saw one scan > 1 s at load 9.7-11 (rerun ok).
