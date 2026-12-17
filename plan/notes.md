@@ -37,3 +37,5 @@
 - seal amended (before code): 639a79de1275118dc6cd9d8756e5d8918552b03b digest d0af2aee8d97455b152a0393b89db145210706be7e1144f7f238542c56c2ba97
 - stage-2 quality tools ready; measure-set 16q/7 kinds; tuning pack T1-T6 -> asked tester to send to builder now
 - offer 1 stage 2: 2a7713ba9348172479c02785020f3ad40005549f at 23:32; builder self-reported hot-crane import 9.7-10.0 s
+- tester ACCEPT 2a7713b (7dfc756); seal amendment 2 0a9ba31 digest 74ba0d0d… (own test error). import: tool data 0.3 s, random full 5.1-5.2 s (note), hot crane 9.6-11.6 s only under others load (note). quality: mean 51.9, worst 20.7 tiny_shift; T4 freeze = start (200 vs best 60).
+- builder attempt 1 (scratch): freeze gap -> T4 at best; tuning set 601.1 -> 601.1 (no change); import hot crane 11.5-11.9 s (offer, load 5) -> 7.9-9.2 s. Told builder: commit freeze gap + import change, no shared greedy, offer by 00:05.
