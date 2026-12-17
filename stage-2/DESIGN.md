@@ -29,7 +29,7 @@ Then check the full list, by ecosystem, when planning upgrades with a team.
 | Before open | A welcome panel that explains what to type, and that the token stays in the request header and is never stored. |
 | Loading | "Loading…" status text. Buttons stay usable. A later answer replaces an earlier one (sequence guard). |
 | Wrong token (401/403) | A red message, "That token is not the operations token…". No fleet is shown, including a stale one from an earlier open (Q8). |
-| Other error / service down | A separate problem message with the status. Nothing stale is shown. |
+| Other error / service down | A separate problem message (element `problem`, not `dashboard-error`, which is only for a token that is not the ops token) with the reason. The fleet (summary cards, rows, Act first) is hidden, so nothing stale is shown. Refresh stays enabled and tries again with the token that opened the fleet. |
 | Empty fleet / empty filter | Cards show zeros. The list shows "No open exposures" (for the filter, it names the ecosystem). "Act first" says nothing is exploited or overdue. |
 | Filled | Cards, Act first, and the list. |
 
@@ -58,3 +58,11 @@ day 40.
    ecosystem ("All 3 open exposures in wren"). The wrong-token state shows no fleet. The
    welcome panel explains the token. scrollWidth = 375 and 1280 at the two widths, with
    no external requests. Kept as is.
+3. Third look (auditor's screen notes on 2a7713b, all states again at 375 and 1280 px):
+   after a failed read that was not a token refusal, the earlier fleet stayed visible under
+   the problem message, against the "service down" row above. Now the fleet is hidden and
+   Refresh brings it back. The empty list said its message twice ("Nothing to show" in the
+   sub-heading and "No open exposures" below the rows). Now it is said once, by the text
+   outside the `exposures` container, and the sub-heading is hidden. "Overdue 1 days" now
+   reads "Overdue 1 day". The problem text now puts the browser's reason in parentheses
+   ("The fleet could not be read (Failed to fetch). Try Refresh in a moment.").

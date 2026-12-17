@@ -304,8 +304,9 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
     var where = eco ? " in " + eco : "";
     $("rows-empty").hidden = list.length > 0;
     $("rows-empty").textContent = "No open exposures" + where + ".";
-    $("list-note").textContent = list.length === 0 ? "Nothing to show" + where + "." :
-      (more ? "The first 50 open exposures" + where + ", by deployment and advisory." :
+    // the empty state is said once, by rows-empty (outside the rows container)
+    $("list-note").hidden = list.length === 0;
+    $("list-note").textContent = list.length === 0 ? "" : (more ? "The first 50 open exposures" + where + ", by deployment and advisory." :
               "All " + list.length + " open exposures" + where + ", by deployment and advisory.");
   }
 
@@ -344,7 +345,10 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
       var why = document.createElement("div");
       why.className = "why";
       var late = "";
-      try { late = " " + (BigInt(day) - BigInt(e.fix_by)).toString() + " days"; } catch (x) {}
+      try {
+        var n = BigInt(day) - BigInt(e.fix_by);
+        late = " " + n.toString() + (n === BigInt(1) ? " day" : " days");
+      } catch (x) {}
       why.textContent = e.exploited && e.overdue ? "Exploited and overdue" + late :
                         e.exploited ? "Exploited — due day " + e.fix_by :
                         "Overdue" + late + " (due day " + e.fix_by + ")";
@@ -408,9 +412,12 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
           $("error").hidden = false;
           $("status").textContent = "";
         } else {
-          $("problem").textContent = "The fleet could not be read: " +
+          // no stale fleet under the problem (DESIGN.md "Other error / service down");
+          // the opened token is kept, so Refresh can try again
+          hideFleet();
+          $("problem").textContent = "The fleet could not be read (" +
             (err && err.message ? err.message : "no answer from the service") +
-            " Try Refresh in a moment.";
+            "). Try Refresh in a moment.";
           $("problem").hidden = false;
           $("status").textContent = "";
         }
@@ -439,6 +446,8 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
       $("status").textContent = "";
     }).catch(function (err) {
       if (err instanceof NotOps) { load(token, false); return; }
+      hideFleet();
+      $("status").textContent = "";
       $("problem").textContent = "The exposures could not be read. Try Refresh.";
       $("problem").hidden = false;
     });

@@ -70,6 +70,13 @@ First work item of stage 3: snapshot plus log tail on import (hot crane at 7.5-9
 - Tester's regenerated scenarios T1-T6: 0, 60, 0, 60, 0, 180, audit None.
 - Hot crane import (205 MB): 7.52 s and 7.72 s at load 9.7-11; 664 MiB, then 1.24 GiB.
 
+## Dashboard screen notes (auditor, on 2a7713b): fixed in the commit after 698faba
+- Service down: the fleet is hidden under the problem message. Checked in Playwright with
+  /summary and /exposures aborted, then Refresh after unblocking (375 and 1280 px:
+  summary-day hidden, 0 rows, dashboard-error hidden, problem shown, Refresh enabled,
+  recovered to day 40). Empty fleet: "No open exposures" appears once. A 1-day-overdue
+  exposure reads "Overdue 1 day". scrollWidth = 375 / 1280. No console errors.
+
 ## Open items / known notes
 - Import on the adversarial hot crane log of 180 days: 9.7-10.0 s against the 10 s limit
   (stage 1, hot plain: 6.4 s). Random crane full volume, 90 days: 3.5 s (before the cache).
