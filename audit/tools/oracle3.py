@@ -330,8 +330,9 @@ class Model:
                 if not any(dd == d for (dd, a) in self.exp):
                     continue
                 cands = []
+                exp_pks = {(self.adv[a]['ecosystem'], self.adv[a]['package']) for (dd, a) in self.exp if dd == d}
                 for pk, run in x['run'].items():
-                    if pk in pu:
+                    if pk in pu or (self.rule4_mode == 'single' and pk not in exp_pks):
                         continue
                     e = pk[0]
                     vs = [v for c, v in self.rel.get(pk, {}).items()
@@ -345,7 +346,27 @@ class Model:
         return errs
 
 
+def _find_single(self, d, cands, nr0, pu, classes, plain_n, slots, base):
+    """sound but incomplete rule-4 check for full size: single extra upgrade (plus nothing else)"""
+    for pk, vs in cands:
+        for v in vs:
+            nr = dict(nr0)
+            nr[pk] = v
+            if not (self.closed_by(d, nr) - base):
+                continue
+            cost = plain_n + len(classes)
+            if pk[0] == 'plain' or (pk[0], pk[1], self.canon(pk[0], v)) not in classes:
+                cost += 1
+            if cost > slots:
+                continue
+            if self.rule3_ok(nr, set(pu) | {pk}):
+                return {pk: v}
+    return None
+
+
 def _find_set(self, d, cands, i, chosen, nr0, pu, classes, plain_n, slots, base):
+    if self.rule4_mode == 'single':
+        return _find_single(self, d, cands, nr0, pu, classes, plain_n, slots, base)
     if i == len(cands):
         if not chosen:
             return None
@@ -388,6 +409,7 @@ def _find_set(self, d, cands, i, chosen, nr0, pu, classes, plain_n, slots, base)
 
 
 Model.find_set = _find_set
+Model.rule4_mode = 'all'
 
 
 # ---------- request validation (body only) ----------
