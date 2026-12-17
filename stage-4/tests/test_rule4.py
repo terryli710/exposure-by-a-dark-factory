@@ -169,25 +169,15 @@ class Rule4Oracle(unittest.TestCase):
         finally:
             planner.QUICK_NODES = old
 
-    def test_random_worlds_with_only_the_learning_search(self):
+    def test_random_worlds_with_only_the_sat_search(self):
         """Neither the forced-move search nor the arc-consistent search settles anything:
-        every question goes to cdcl.CDCL."""
+        every question goes to satsearch.solve (the compiled SAT solver)."""
         old = planner.QUICK_NODES, complete.MAC_NODES
         planner.QUICK_NODES = complete.MAC_NODES = 0
         try:
             self.test_random_worlds_against_brute_force()
         finally:
             planner.QUICK_NODES, complete.MAC_NODES = old
-
-    def test_random_worlds_with_the_learning_search_alone(self):
-        """As above with the local search (lsearch.py) off too: cdcl.CDCL alone stays
-        exact, so whatever the local search does not find is still found."""
-        old = planner.QUICK_NODES, complete.MAC_NODES, complete.LS_STEPS
-        planner.QUICK_NODES = complete.MAC_NODES = complete.LS_STEPS = 0
-        try:
-            self.test_random_worlds_against_brute_force()
-        finally:
-            planner.QUICK_NODES, complete.MAC_NODES, complete.LS_STEPS = old
 
 
 class Rule4Traps(unittest.TestCase):
@@ -349,42 +339,107 @@ class Rule4Planted(unittest.TestCase):
         print(f"\nRule4Planted (KL1): a set closing q00 found in {len(found)} of 18: {found}")
 
 
-class Rule4LocalSearch(unittest.TestCase):
-    """lsearch.py (KL1): what it answers keeps every pair and the room; it may answer
-    None (then cdcl.CDCL runs), never a broken set."""
+class Rule4SatSearch(unittest.TestCase):
+    """satsearch.py (KL1 fix): on random small questions it answers exactly what trying
+    every assignment answers: a set keeping every pair and the room, or None only when
+    there is none. Stay values, both-staying pairs, ranges cut off at either end and a
+    room of 0 included."""
 
-    def test_answers_keep_rule_3_and_the_room(self):
-        from app import lsearch
+    def test_same_answer_as_trying_every_assignment(self):
+        import itertools
+        from app import satsearch
         from app.complete import _Val, _compatible
         rng = random.Random(11)
-        answered = 0
-        for _ in range(300):
-            names = [f"x{i}" for i in range(6)]
-            dom, nbr = {}, {x: set() for x in names}
+        found = proved = 0
+        for case in range(400):
+            names = [f"x{i}" for i in range(5)]
+            dom = {}
             for j, x in enumerate(names):
                 vals = [_Val(0, False, {}, 0)]
                 for ver in range(1, 5):
                     reqs = {}
                     for y in rng.sample([m for m in names if m != x], 2):
-                        lo = rng.randrange(0, 4)
-                        reqs[y] = (lo, lo + 2)
-                        nbr[x].add(y)
-                        nbr[y].add(x)
-                    vals.append(_Val(ver, True, reqs, 1))
+                        lo = rng.choice([None, 0, 1, 2, 3])
+                        hi = rng.choice([None, 1, 2, 4, 6])
+                        if lo is not None and hi is not None and hi <= lo:
+                            hi = lo + 1
+                        reqs[y] = (lo, hi)
+                    vals.append(_Val(ver, True, reqs, rng.choice([0, 1, 1])))
+                if rng.random() < 0.3:      # a stay value that requires something
+                    y = rng.choice([m for m in names if m != x])
+                    vals[0] = _Val(0, False, {y: (None, rng.choice([1, 3]))}, 0)
                 dom[x] = vals if j else vals[1:]      # x0 must move
-            room = rng.randrange(1, 6)
-            got = lsearch.search(dom, nbr, room, time.monotonic() + 1, 2000)
-            if got is None:
-                continue
-            answered += 1
-            self.assertEqual(set(got), set(names))
-            self.assertTrue(got["x0"].moved)
-            self.assertLessEqual(sum(a.cost for a in got.values()), room)
-            for x in names:
-                self.assertIn(got[x], dom[x])
-                for y in nbr[x]:
-                    self.assertTrue(_compatible(x, got[x], y, got[y]))
-        self.assertGreater(answered, 50)
+            room = rng.randrange(0, 5)
+
+            def ok(pick):
+                if sum(a.cost for a in pick.values()) > room:
+                    return False
+                return all(_compatible(x, pick[x], y, pick[y])
+                           for x, y in itertools.combinations(names, 2))
+            exists = any(ok(dict(zip(names, combo)))
+                         for combo in itertools.product(*(dom[x] for x in names)))
+            got = satsearch.solve(dom, room, time.monotonic() + 5)
+            with self.subTest(case=case):
+                if got is None:
+                    self.assertFalse(exists)
+                    proved += 1
+                else:
+                    self.assertEqual(set(got), set(names))
+                    for x in names:
+                        self.assertIn(got[x], dom[x])
+                    self.assertTrue(ok(got))
+                    found += 1
+        self.assertGreater(found, 50)
+        self.assertGreater(proved, 50)
+
+
+class Rule4SatRestarts(unittest.TestCase):
+    """The restarts on shuffled copies (satsearch._restarts, two solvers in threads) map
+    their answer back exactly: on random questions with an answer they return a valid
+    one, and on those with none they prove it."""
+
+    def test_restarts_answer_like_trying_every_assignment(self):
+        import itertools
+        from app import satsearch
+        from app.complete import _Val, _compatible
+        rng = random.Random(5)
+        found = proved = 0
+        for case in range(150):
+            names = [f"x{i}" for i in range(5)]
+            dom = {}
+            for j, x in enumerate(names):
+                vals = [_Val(0, False, {}, 0)]
+                for ver in range(1, 5):
+                    reqs = {y: (rng.choice([None, 1, 2]), rng.choice([None, 2, 3, 5]))
+                            for y in rng.sample([m for m in names if m != x], 2)}
+                    reqs = {y: (lo, hi if hi is None or lo is None or hi > lo else lo + 1)
+                            for y, (lo, hi) in reqs.items()}
+                    vals.append(_Val(ver, True, reqs, rng.choice([0, 1])))
+                dom[x] = vals if j else vals[1:]
+            room = rng.randrange(0, 4)
+
+            def ok(pick):
+                return (sum(a.cost for a in pick.values()) <= room and
+                        all(_compatible(x, pick[x], y, pick[y])
+                            for x, y in itertools.combinations(names, 2)))
+            exists = any(ok(dict(zip(names, combo)))
+                         for combo in itertools.product(*(dom[x] for x in names)))
+            enc = satsearch._Encoding(dom, room)
+            got = satsearch._restarts(enc, time.monotonic() + 5)
+            with self.subTest(case=case):
+                if got is False:
+                    self.assertFalse(exists)
+                    proved += 1
+                else:
+                    pick = {}
+                    for lit in got:
+                        if lit in enc.value_of:
+                            pick[enc.value_of[lit][0]] = enc.value_of[lit][1]
+                    self.assertEqual(set(pick), set(names))
+                    self.assertTrue(ok(pick))
+                    found += 1
+        self.assertGreater(found, 20)
+        self.assertGreater(proved, 20)
 
 
 class Rule4Starving(unittest.TestCase):

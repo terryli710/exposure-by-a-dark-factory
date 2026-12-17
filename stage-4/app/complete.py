@@ -24,20 +24,20 @@ replace the other in any allowed set.
 
 Arc consistency removes, in polynomial time, every version that cannot be part of
 any allowed set because of a chain of requirements that ends nowhere (the dead-chain
-traps of F2). What it leaves is searched exactly; see DECISIONS.md "Rule 4" for the
-bound and for the clock that only guards the one-second limit.
+traps of F2). A question the short search does not settle within MAC_NODES goes, with
+the same arc-consistent domains, to a compiled SAT solver (satsearch.py), which answers
+it exactly unless the plan's net stops it first. The question is NP-complete
+(DECISIONS.md D4.8: 3-SAT reduces to it), so no method answers every allowed instance
+within the second; at the net the plan keeps every set it has added, all checked.
 """
 import time
 from bisect import bisect_left, bisect_right
 
-from . import lsearch
-from .cdcl import CDCL
+from . import satsearch
 from .rule3 import Exhausted, in_range
 
-MAC_NODES = 200     # search nodes before a question goes to the conflict-learning search
+MAC_NODES = 200     # search nodes before a question goes to the SAT solver (satsearch.py)
 MAC_WORK = 20000    # value checks the arc-consistent search may spend before that
-LS_STEPS = 3000     # local-search steps (lsearch.py) before the conflict-learning search
-LS_SECONDS = 0.05   # and at most this long for one question
 
 
 class _Budget(Exception):
@@ -306,17 +306,13 @@ class Solver:
         if not self._propagate(dom, [(y, pkg) for y in self.nbr[pkg]]):
             return None
         # A short search that keeps arc consistency settles most questions; one it does
-        # not settle within MAC_NODES goes to the conflict-learning search (cdcl.py).
+        # not settle within MAC_NODES goes to the compiled SAT solver (satsearch.py).
         self.budget = MAC_NODES
         self.work_limit = self.nodes + MAC_WORK
         try:
             got = self._search(dom, room)
         except _Budget:
-            now = time.monotonic()
-            got = lsearch.search(dom, self.nbr, room,
-                                 min(self.deadline, now + LS_SECONDS), LS_STEPS)
-            if got is None:
-                got = CDCL(dom, room, self.deadline).solve()
+            got = satsearch.solve(dom, room, self.deadline)
         finally:
             self.work_limit = None
         if got is None:

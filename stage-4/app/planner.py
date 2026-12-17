@@ -201,8 +201,9 @@ TRY_VERSIONS = 3          # best versions of a pair tried in the ranked phase
 PLACE_NODES = 2000        # nodes for placing one pair in the ranked and join phases
 RANKED_SECONDS = 0.25     # ranked phase and joins end this long after the plan started
 QUICK_NODES = 16          # forced-move nodes for a pair before the exact search takes it
-# Only a safety net for the one-second limit: DECISIONS.md "Rule 4" shows what it takes
-# to reach it and what the plan is then.
+# Only a safety net for the one-second limit: DECISIONS.md "Rule 4" and D4.8 show what
+# it takes to reach it and what the plan is then. Kept at 0.7 s: 0.6 s cost csp4 cases
+# (D4.8); a request queued behind a plan on the global lock still answers inside 1 s.
 COMPLETE_SECONDS = 0.7
 
 
