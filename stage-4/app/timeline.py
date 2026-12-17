@@ -14,11 +14,16 @@ by then (end day > x, or no end).
 
 `runs_of` works the runs of one deployment out from scratch. The state keeps them
 up to date step by step for requests that come at the latest moment, and calls
-`runs_of` for a late scan (and for `known` reads that leave late scans out); the
-tests check that both ways give the same runs.
-"""
+`resume` for a late scan: the runs that ended before the late scan's moment stay as
+they are, and the rest is worked out again from that moment on, at most 14 days of
+scans. The tests check that every way gives the same runs as `runs_of`.
 
-ADV, PKG, START_DAY, START_SEQ, END_DAY, END_SEQ = range(6)
+The state adds a seventh field to a run it keeps: its place in the deployment's list
+of runs (LOC, reads.py).
+"""
+from bisect import bisect_left
+
+ADV, PKG, START_DAY, START_SEQ, END_DAY, END_SEQ, LOC = range(7)
 
 FIX_CHOICES = (7, 30, 90, 180)
 
@@ -51,6 +56,9 @@ class Event:
         self.seq = seq
         self.ranges = ranges
         self.severity = severity
+
+    def key(self):
+        return (self.day, self.seq)
 
 
 def open_at(run, x):
@@ -86,11 +94,83 @@ def runs_of(scans, adv_by_pkg, advisories, upto=None):
     return runs
 
 
-def _merge(runs, adv_id, pkg, changes, events, upto):
-    i = j = 0
-    v = rng = None
-    holding = False
-    start = None
+def resume(scans, keys, m, before, adv_by_pkg, advisories, holding, pkg_event):
+    """The runs of one deployment from moment m on. scans/keys: its scans and their
+    (day, seq) in moment order; before: {advisory id: run} for the runs that hold just
+    before m, which go on with their start; holding(pkg, version): the ids of the
+    advisories that cover it now (a list with a `set`); pkg_event: package -> moment of
+    the last event of its advisories. Returns new run lists (six fields)."""
+    i0 = bisect_left(keys, m)
+    prev = scans[i0 - 1].packages if i0 else {}
+    window = scans[i0:]
+    pkgs = set(prev)
+    for s in window:
+        pkgs.update(s.packages)
+    runs = []
+    for pkg in pkgs:
+        adv_ids = adv_by_pkg.get(pkg)
+        if not adv_ids:
+            continue
+        v0 = last = prev.get(pkg)
+        changes = []
+        for s in window:
+            v = s.packages.get(pkg)
+            if v != last:
+                changes.append((s.day, s.seq, v))
+                last = v
+        if changes and pkg_event[pkg] < m:
+            # no advisory of pkg changed from m on: they cover then what they cover now
+            _step(runs, pkg, changes, v0, before, holding)
+            continue
+        for adv_id in adv_ids:
+            events = advisories[adv_id].events
+            j0 = len(events)
+            while j0 and events[j0 - 1].key() >= m:
+                j0 -= 1
+            run = before.get(adv_id)
+            if not changes and j0 == len(events):     # nothing changes from m on
+                if run is not None:
+                    runs.append([adv_id, pkg, run[START_DAY], run[START_SEQ], None, None])
+                continue
+            rng0 = events[j0 - 1].ranges if j0 else None
+            _merge(runs, adv_id, pkg, changes, events, None, j0, v0, rng0, run)
+    return runs
+
+
+def _step(runs, pkg, changes, v0, before, holding):
+    """Append the runs on pkg from the version changes on, by the advisories that
+    cover each version (only the advisories that differ are touched)."""
+    cur = {}
+    last = holding(pkg, v0) if v0 is not None else None
+    for a in last or ():
+        r = before[a]
+        cur[a] = (r[START_DAY], r[START_SEQ])
+    for d, s, v in changes:
+        new = holding(pkg, v) if v is not None else None
+        if new is last:
+            continue
+        last = new
+        if new is None:
+            new, keep = (), ()
+        else:
+            keep = new.set
+        for a in [a for a in cur if a not in keep]:
+            sd, ss = cur.pop(a)
+            runs.append([a, pkg, sd, ss, d, s])
+        for a in new:
+            if a not in cur:
+                cur[a] = (d, s)
+    for a, (sd, ss) in cur.items():
+        runs.append([a, pkg, sd, ss, None, None])
+
+
+def _merge(runs, adv_id, pkg, changes, events, upto, j=0, v=None, rng=None, run=None):
+    """Append adv_id's runs on pkg from the version changes and the advisory's events
+    from events[j] on; v, rng: the version and ranges before them; run: the run that
+    holds before them (None: none holds)."""
+    i = 0
+    holding = run is not None
+    start = (run[START_DAY], run[START_SEQ]) if holding else None
     while i < len(changes) or j < len(events):
         if j == len(events) or (i < len(changes) and
                                 (changes[i][0], changes[i][1]) < (events[j].day, events[j].seq)):

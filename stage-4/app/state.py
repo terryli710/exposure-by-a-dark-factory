@@ -19,7 +19,9 @@ the requests accepted from the first one with a day greater than `known` on.
 from bisect import bisect_left, bisect_right, insort
 
 from . import graph
-from .timeline import (END_DAY, END_SEQ, Event, contains, fix_days, runs_of)
+from .reads import arrays_of
+from .timeline import (ADV, END_DAY, END_SEQ, LOC, START_DAY, START_SEQ, Event, contains,
+                       fix_days, resume)
 
 INF = float("inf")
 
@@ -55,7 +57,8 @@ _NO_SCAN.via = {}
 class Deployment:
     __slots__ = ("id", "team_id", "criticality", "windows", "packages", "texts",
                  "last_scan_day", "frozen_spans", "attr_days", "attrs", "scan_keys", "scans",
-                 "late", "runs", "open_runs", "rv")
+                 "runs_by_loc", "closed", "open_runs", "dead", "gen", "dirty", "tracked",
+                 "snaps", "snap_seqs")
 
     def __init__(self, dep_id, team_id, criticality, windows):
         self.id = dep_id
@@ -70,10 +73,19 @@ class Deployment:
         self.attrs = [(criticality, self.windows)]
         self.scan_keys = []      # (day, seq) of every scan, in moment order
         self.scans = []
-        self.late = []           # (seq, day) of the scans that came late
-        self.runs = []           # exposure runs (timeline.py), in the order they started
+        # exposure runs (timeline.py): every run by its LOC (None: replaced by a late
+        # scan), the ended ones in the order of their end, and the ones that hold now
+        self.runs_by_loc = []
+        self.closed = []
         self.open_runs = {}      # advisory id -> its run that holds now
-        self.rv = 0              # grows with every change of its runs (reads.py)
+        self.dead = 0            # None entries in runs_by_loc
+        self.gen = 0             # grows when runs_by_loc is renumbered (reads.py)
+        self.dirty = []          # LOCs ended or replaced since reads.py last looked
+        self.tracked = False     # reads.py keeps arrays of the runs (then `dirty` is kept)
+        # one per late scan, in seq order: (seq, day, runs it replaced as arrays) -- the
+        # runs a `known` read that leaves the late scan out sees (reads.py)
+        self.snaps = []
+        self.snap_seqs = []
 
     # ---- freezes (merged spans, so lookups do not grow with the number of freezes)
     def add_freeze(self, start, until):
@@ -107,9 +119,19 @@ class Deployment:
             i -= 1
         return self.scans[i] if i >= 0 else _NO_SCAN
 
-    def changed_after(self, cut, day):
-        """Whether a scan accepted at or after `cut` speaks of a day up to `day`."""
-        return any(s >= cut and d <= day for s, d in self.late)
+    @property
+    def runs(self):
+        """Every run (six fields), for the tests."""
+        return [r[:LOC] for r in self.runs_by_loc if r is not None]
+
+    def replaced_at(self, cut, day):
+        """The runs a `known` read at the end of `day` sees instead of the current ones:
+        those the first scan accepted at or after `cut` that speaks of a day up to `day`
+        replaced (None: no such scan)."""
+        for i in range(bisect_left(self.snap_seqs, cut), len(self.snaps)):
+            if self.snaps[i][1] <= day:
+                return self.snaps[i][2]
+        return None
 
     def attrs_at(self, day):
         return self.attrs[bisect_right(self.attr_days, day) - 1]
@@ -198,6 +220,24 @@ class Advisory:
         }
 
 
+class Ids(list):
+    """Advisory ids in the order they were published, with a set for membership."""
+    __slots__ = ("set",)
+
+    def __init__(self, ids=()):
+        super().__init__(ids)
+        self.set = set(self)
+
+    def append(self, adv_id):
+        super().append(adv_id)
+        self.set.add(adv_id)
+
+
+
+def _end_moment(run):
+    return (run[END_DAY], run[END_SEQ])
+
+
 class State:
     def __init__(self, reset_body, floor=0, scan_floor=0):
         """reset_body is an already validated §4 reset document. floor: the lowest
@@ -236,6 +276,7 @@ class State:
         self.yanked = {}           # (eco, package) -> set of yanked version keys
         self.advisories = {}       # advisory_id -> Advisory
         self.adv_by_pkg = {}       # package -> [advisory ids]
+        self.pkg_event = {}        # package -> moment of the last event of its advisories
         self.adv_pos = {}          # advisory id -> index (reads.py)
         self.adv_list = []         # advisories by that index
         self.release_day = {}      # (eco, package) -> {version key -> day released}
@@ -255,6 +296,9 @@ class State:
         self.past = {}             # reads.py: summaries of days before the highest
         self.views = {}            # reads.py: the latest views
         self.rows = {}             # reads.py: dep id -> its runs as arrays
+        self.flat = None           # reads.py: every deployment's runs joined
+        self.adv_info = None       # reads.py: advisories' id ranks and ecosystems
+        self.runs_version = 0      # grows with every change of any run (reads.py)
         self.eco_ids = {}          # reads.py: ecosystem -> small number
         self.writes = 0            # grows with every accepted request (service.execute)
         self.idem = {}             # (caller, key) -> (method, path, digest of canon body, status, text)
@@ -364,6 +408,7 @@ class State:
         self.adv_pos[adv.id] = len(self.adv_pos)
         self.adv_list.append(adv)
         self.adv_by_pkg.setdefault(adv.package, []).append(adv.id)
+        self.pkg_event[adv.package] = (day, self.seq)
         for v, ids in self.hits.get(adv.package, {}).items():
             if contains(adv.ranges, v):
                 ids.append(adv.id)
@@ -397,7 +442,7 @@ class State:
             adv.severity = args["severity"]
         adv.amended_day = day
         adv.add_event(day, self.seq, adv.ranges, adv.severity)
-        self._forget_hits(adv.package)
+        self._forget_hits(adv.package, day)
         self._recover(adv, day)
         return 200, {"advisory": adv.to_json()}
 
@@ -406,11 +451,13 @@ class State:
         day = args["day"]
         adv.withdrawn_day = day
         adv.add_event(day, self.seq, None, adv.severity)
-        self._forget_hits(adv.package)
+        self._forget_hits(adv.package, day)
         self._recover(adv, day)
         return 200, {"advisory": adv.to_json()}
 
-    def _forget_hits(self, pkg):
+    def _forget_hits(self, pkg, day):
+        """After an amendment or withdrawal (at the latest moment) of an advisory of pkg."""
+        self.pkg_event[pkg] = (day, self.seq)
         self.hits.pop(pkg, None)
         self.hits_t.pop(pkg, None)
 
@@ -446,30 +493,63 @@ class State:
 
     # ---- runs ----------------------------------------------------------------------
     def _open_run(self, dep, adv_id, pkg, day):
-        run = [adv_id, pkg, day, self.seq, None, None]
-        dep.runs.append(run)
+        run = [adv_id, pkg, day, self.seq, None, None, len(dep.runs_by_loc)]
+        self.runs_version += 1
+        dep.runs_by_loc.append(run)
         dep.open_runs[adv_id] = run
         self.open[dep.id].setdefault(pkg, {})[adv_id] = day
-        dep.rv += 1
 
     def _close_run(self, dep, adv_id, pkg, day):
         run = dep.open_runs.pop(adv_id)
         run[END_DAY], run[END_SEQ] = day, self.seq
+        self.runs_version += 1
+        dep.closed.append(run)          # in-order requests end runs in moment order
+        if dep.tracked:
+            dep.dirty.append(run[LOC])
         advs = self.open[dep.id][pkg]
         del advs[adv_id]
         if not advs:
             del self.open[dep.id][pkg]
-        dep.rv += 1
 
-    def _rework(self, dep):
-        """Work the deployment's runs out again from its scans (after a late scan)."""
-        dep.runs = runs_of(dep.scans, self.adv_by_pkg, self.advisories)
-        dep.open_runs = {r[0]: r for r in dep.runs if r[END_DAY] is None}
+    def _rework(self, dep, m):
+        """Work the deployment's runs out again from moment m (a late scan's) on: the
+        runs that ended before m stay; the others are replaced by timeline.resume."""
+        k = bisect_left(dep.closed, m, key=_end_moment)
+        self.runs_version += 1
+        affected = dep.closed[k:] + list(dep.open_runs.values())
+        dep.snaps.append((self.seq, m[0], arrays_of(self, affected)))
+        dep.snap_seqs.append(self.seq)
+        before = {r[ADV]: r for r in affected if (r[START_DAY], r[START_SEQ]) < m}
+        new = resume(dep.scans, dep.scan_keys, m, before, self.adv_by_pkg, self.advisories,
+                     self.advisories_holding, self.pkg_event)
+        del dep.closed[k:]
+        for r in affected:
+            dep.runs_by_loc[r[LOC]] = None
+            if dep.tracked:
+                dep.dirty.append(r[LOC])
+        dep.dead += len(affected)
+        dep.open_runs = {}
+        ended = []
+        for r in new:
+            r.append(len(dep.runs_by_loc))
+            dep.runs_by_loc.append(r)
+            if r[END_DAY] is None:
+                dep.open_runs[r[ADV]] = r
+            else:
+                ended.append(r)
+        ended.sort(key=_end_moment)
+        dep.closed.extend(ended)
         now = {}
         for r in dep.open_runs.values():
             now.setdefault(r[1], {})[r[0]] = r[2]
         self.open[dep.id] = now
-        dep.rv += 1
+        if dep.dead > 64 and dep.dead * 2 > len(dep.runs_by_loc):     # renumber
+            dep.runs_by_loc = [r for r in dep.runs_by_loc if r is not None]
+            for i, r in enumerate(dep.runs_by_loc):
+                r[LOC] = i
+            dep.dead = 0
+            dep.dirty = []
+            dep.gen += 1
 
     # ---- scanner / ops on deployments ----------------------------------------
     def scan(self, dep_id, args):
@@ -493,7 +573,10 @@ class State:
         for pkg in dep.packages.keys() - new.keys():      # no longer runs it
             for adv_id in list(self.open[dep_id].get(pkg, ())):
                 self._close_run(dep, adv_id, pkg, day)
-        hits_t = self.hits_t
+        # _open_run and _close_run, written out: this is the hot path of a replay
+        hits_t, dep_open, open_runs = self.hits_t, self.open[dep_id], dep.open_runs
+        by_loc, closed, seq = dep.runs_by_loc, dep.closed, self.seq
+        dirty = dep.dirty if dep.tracked else None
         for pkg, ver in new.items():
             old = dep.packages.get(pkg)
             if old is ver or old == ver:
@@ -502,12 +585,29 @@ class State:
             holding = hits_t.get(pkg, {}).get(released)
             if holding is None:
                 holding = hits_t.setdefault(pkg, {})[released] = self.advisories_holding(pkg, ver)
-            current = self.open[dep_id].get(pkg, {})
-            for adv_id in [a for a in current if a not in holding]:
-                self._close_run(dep, adv_id, pkg, day)
+            current = dep_open.get(pkg)
+            if current is None:
+                if not holding:
+                    continue
+                current = dep_open[pkg] = {}
+            keep = holding.set
+            for adv_id in [a for a in current if a not in keep]:
+                run = open_runs.pop(adv_id)
+                run[END_DAY] = day
+                run[END_SEQ] = seq
+                closed.append(run)
+                if dirty is not None:
+                    dirty.append(run[LOC])
+                del current[adv_id]
             for adv_id in holding:
                 if adv_id not in current:      # still held: the run goes on
-                    self._open_run(dep, adv_id, pkg, day)
+                    run = [adv_id, pkg, day, seq, None, None, len(by_loc)]
+                    by_loc.append(run)
+                    open_runs[adv_id] = run
+                    current[adv_id] = day
+            if not current:
+                del dep_open[pkg]
+            self.runs_version += 1
         last = dep.current_scan()
         if last.packages == new and last.texts == texts:
             new, texts = last.packages, last.texts       # share an unchanged report
@@ -528,10 +628,9 @@ class State:
         i = bisect_right(dep.scan_keys, (day, self.seq))
         dep.scan_keys.insert(i, (day, self.seq))
         dep.scans.insert(i, record)
-        dep.late.append((self.seq, day))
         last = dep.scans[-1]
         dep.packages, dep.texts, dep.last_scan_day = last.packages, last.texts, last.day
-        self._rework(dep)
+        self._rework(dep, (day, self.seq))
         self.history += 1
         return 200, Reply(dep)
 
@@ -540,9 +639,9 @@ class State:
         by_ver = self.hits.setdefault(pkg, {})
         ids = by_ver.get(ver)
         if ids is None:
-            ids = by_ver[ver] = [a for a in self.adv_by_pkg.get(pkg, ())
-                                 if self.advisories[a].withdrawn_day is None
-                                 and contains(self.advisories[a].ranges, ver)]
+            ids = by_ver[ver] = Ids(a for a in self.adv_by_pkg.get(pkg, ())
+                                    if self.advisories[a].withdrawn_day is None
+                                    and contains(self.advisories[a].ranges, ver))
         return ids
 
     def change(self, dep_id, args):

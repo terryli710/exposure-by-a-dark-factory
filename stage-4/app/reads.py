@@ -5,104 +5,205 @@ A read looks at the end of day x (as_of, or the highest accepted day) as known a
 `cut` (the seq of the first request with a day greater than `known`; None: as known
 now). Only scans can come late, and a flag's `since` reaches back; every other request
 comes at the latest moment, so a request accepted at or after `cut` has a day greater
-than `known` >= x and cannot speak of day x, except a late scan (its runs are worked out
-again without it) and a flag (left out by its seq).
+than `known` >= x and cannot change what is open at the end of day x, except a late
+scan dated x or earlier, and a flag (left out by its seq).
 
 The exposures open at the end of day x are the runs with start day <= x < end day.
-Each deployment's runs are turned into numpy rows once per change of its runs, and a
-read joins the rows of every deployment: the work of a read is a few vector operations
-over every run, not a Python loop. Days too large for int64 (any size is allowed) take
-the same steps in plain Python.
+Each deployment's runs are kept as arrays that grow with its runs (Rows), and all
+deployments' arrays are joined once per change of any run (Flat): a read is a few
+vector operations over every run, not a Python loop.
+
+`known`: when a late scan comes, the state keeps the runs it replaced (every run that
+ended at or after its moment, or holds) as arrays. A read at the end of day x as known
+at `cut` takes, for a deployment with a late scan accepted at or after `cut` and dated
+x or earlier, the runs the first such scan replaced instead of the deployment's
+current runs. Proof that this is the same as a service sent only the requests before
+`cut` (DECISIONS.md D4.2): a run open at the end of x has an end day greater than x, at
+or after that scan's day, so it is among the runs it replaced; and everything accepted
+between `cut` and that scan has a day greater than x (it is not a late scan dated x or
+earlier, by the choice of the first one), so it starts runs after x and ends them after
+x: it does not change which runs are open at the end of x, nor their start days.
+
+Days are integers of any size. While every accepted day is below 2^62 the arrays hold
+int64; above it they hold Python integers (numpy object arrays), with the same steps.
 """
 from bisect import bisect_left
 
 import numpy as np
 
-from .timeline import ADV, END_DAY, PKG, START_DAY, fix_days, runs_of
+from .timeline import ADV, END_DAY, START_DAY, fix_days
 
-BIG = 1 << 62            # "no end yet"; days below it go to numpy
+BIG = 1 << 62            # "no end yet" in int64 arrays; every accepted day is below it
+INF = float("inf")       # the same in object arrays
 FIX = np.array([180, 90, 30, 7], dtype=np.int64)
 VIEWS = 8                # the latest views, for reads that come together
 PAST = 512               # summaries of days whose end can change only by a late request
-
-
-class Rows:
-    """One deployment's runs as arrays, sorted by advisory id then start."""
-    __slots__ = ("version", "runs", "adv", "start", "end", "eco")
-
-    def __init__(self, st, runs, version):
-        self.version = version
-        self.runs = sorted(runs, key=lambda r: (r[ADV], r[START_DAY]))
-        pos, ecos = st.adv_pos, st.eco_ids
-        self.adv = np.fromiter((pos[r[ADV]] for r in self.runs), np.int64, len(self.runs))
-        self.start = np.fromiter((r[START_DAY] for r in self.runs), np.int64, len(self.runs))
-        self.end = np.fromiter((BIG if r[END_DAY] is None else r[END_DAY] for r in self.runs),
-                               np.int64, len(self.runs))
-        self.eco = np.fromiter((ecos.setdefault(r[PKG][0], len(ecos)) for r in self.runs),
-                               np.int64, len(self.runs))
-
-
-def _rows(st, dep):
-    got = st.rows.get(dep.id)
-    if got is None or got.version != dep.rv:
-        got = st.rows[dep.id] = Rows(st, dep.runs, dep.rv)
-    return got
 
 
 def _small(st):
     return st.max_day < BIG
 
 
+def arrays_of(st, runs):
+    """(advisory position, start day, end day) arrays of runs (end of an open run: no end)."""
+    n = len(runs)
+    pos = st.adv_pos
+    adv = np.fromiter((pos[r[ADV]] for r in runs), np.int32, n)
+    if _small(st):
+        start = np.fromiter((r[START_DAY] for r in runs), np.int64, n)
+        end = np.fromiter((BIG if r[END_DAY] is None else r[END_DAY] for r in runs), np.int64, n)
+    else:
+        start = _objects([r[START_DAY] for r in runs])
+        end = _objects([INF if r[END_DAY] is None else r[END_DAY] for r in runs])
+    return adv, start, end
+
+
+def _objects(values):
+    out = np.empty(len(values), dtype=object)
+    out[:] = values
+    return out
+
+
+def _regime(arrays, small):
+    """Arrays kept while days were small, read after they are not (or as they are)."""
+    adv, start, end = arrays
+    if small or start.dtype == object:
+        return adv, start, end
+    e = end.astype(object)
+    e[end == BIG] = INF
+    return adv, start.astype(object), e
+
+
+class Rows:
+    """One deployment's runs as arrays, by LOC; a replaced run never holds."""
+    __slots__ = ("gen", "small", "n", "adv", "start", "end")
+
+    def __init__(self, st, dep):
+        self.gen = dep.gen
+        self.small = _small(st)
+        self.n = 0
+        cap = max(64, 2 * len(dep.runs_by_loc))
+        self.adv = np.zeros(cap, np.int32)
+        self.start = np.zeros(cap, np.int64 if self.small else object)
+        self.end = np.zeros(cap, np.int64 if self.small else object)
+        dep.tracked = True
+        dep.dirty = []
+
+    def sync(self, st, dep):
+        runs = dep.runs_by_loc
+        n = len(runs)
+        if n > len(self.adv):
+            cap = 2 * n
+            for name in ("adv", "start", "end"):
+                old = getattr(self, name)
+                new = np.zeros(cap, old.dtype)
+                new[:self.n] = old[:self.n]
+                setattr(self, name, new)
+        no_end = BIG if self.small else INF
+        if n > self.n:
+            fresh = runs[self.n:n]
+            if None not in fresh:
+                a, s, e = arrays_of(st, fresh)
+                self.adv[self.n:n], self.start[self.n:n], self.end[self.n:n] = a, s, e
+            else:
+                for k, r in enumerate(fresh, self.n):
+                    self._put(st, k, r, no_end)
+        for loc in dep.dirty:
+            if loc < self.n:
+                self._put(st, loc, runs[loc], no_end)
+        dep.dirty = []
+        self.n = n
+
+    def _put(self, st, k, r, no_end):
+        if r is None:
+            self.start[k] = no_end      # never open
+            self.end[k] = no_end
+        else:
+            self.adv[k] = st.adv_pos[r[ADV]]
+            self.start[k] = r[START_DAY]
+            self.end[k] = no_end if r[END_DAY] is None else r[END_DAY]
+
+
+def _rows(st, dep):
+    got = st.rows.get(dep.id)
+    if got is None or got.gen != dep.gen or got.small != _small(st):
+        got = st.rows[dep.id] = Rows(st, dep)
+    got.sync(st, dep)
+    return got
+
+
+class Flat:
+    """Every deployment's runs joined: dep index, advisory position, start, end."""
+    __slots__ = ("key", "dep_i", "adv", "start", "end")
+
+    def __init__(self, st, key):
+        self.key = key
+        parts = [_rows(st, st.deployments[d]) for d in st.dep_order]
+        self.dep_i = np.repeat(np.arange(len(parts), dtype=np.int32), [r.n for r in parts])
+        self.adv = np.concatenate([r.adv[:r.n] for r in parts] or [np.zeros(0, np.int32)])
+        dt = np.int64 if _small(st) else object
+        self.start = np.concatenate([r.start[:r.n] for r in parts] or [np.zeros(0, dt)])
+        self.end = np.concatenate([r.end[:r.n] for r in parts] or [np.zeros(0, dt)])
+
+
+def _flat(st):
+    key = (st.runs_version, _small(st))
+    if st.flat is None or st.flat.key != key:
+        st.flat = None          # let the old arrays go before the new ones are made
+        st.flat = Flat(st, key)
+    return st.flat
+
+
+def _ranks(st):
+    """Per advisory position: its rank among advisory ids, and its ecosystem's number."""
+    if st.adv_info is None or len(st.adv_info[0]) != len(st.adv_list):
+        rank = np.zeros(len(st.adv_list), np.int64)
+        for r, i in enumerate(sorted(range(len(st.adv_list)), key=lambda i: st.adv_list[i].id)):
+            rank[i] = r
+        eco = np.array([st.eco_ids.setdefault(a.package[0], len(st.eco_ids))
+                        for a in st.adv_list], np.int64)
+        st.adv_info = (rank, eco)
+    return st.adv_info
+
+
+def _holding(adv, start, end, x):
+    h = np.asarray((start <= x) & (end > x), dtype=bool)
+    return adv[h], start[h]
+
+
 class View:
     """The exposures open at the end of day x as known at cut, in (deployment,
-    advisory id) order: parallel lists dep index, run, scan of the deployment then."""
+    advisory id) order: parallel arrays dep index, advisory position, start day; and
+    the scan of each deployment then."""
 
     def __init__(self, st, x, cut):
         self.x, self.cut = x, cut
         deps = [st.deployments[d] for d in st.dep_order]
         self.scans = [d.scan_at(x, cut) for d in deps]
-        own = {}      # deployment index -> runs worked out without the late scans after cut
+        small = _small(st)
+        f = _flat(st)
+        keep = np.asarray((f.start <= x) & (f.end > x), dtype=bool)
+        extra = []
         if cut is not None:
+            drop = np.zeros(len(deps), bool)
             for i, dep in enumerate(deps):
-                if dep.late and dep.changed_after(cut, x):
-                    kept = [s for s in dep.scans if s.seq < cut]
-                    own[i] = runs_of(kept, st.adv_by_pkg, st.advisories, upto=x)
-        self.dep_i, self.runs = [], []
-        if _small(st):
-            self._numpy(st, deps, own)
-        else:
-            self._python(deps, own)
-
-    def _numpy(self, st, deps, own):
-        x = self.x
-        parts = []
-        for i, dep in enumerate(deps):
-            rows = Rows(st, own[i], 0) if i in own else _rows(st, dep)
-            if len(rows.runs):
-                parts.append((i, rows))
-        if not parts:
-            self.eco = np.zeros(0, np.int64)
-            return
-        start = np.concatenate([r.start for _, r in parts])
-        end = np.concatenate([r.end for _, r in parts])
-        hold = np.flatnonzero((start <= x) & (end > x))
-        dep_i = np.concatenate([np.full(len(r.runs), i, np.int64) for i, r in parts])
-        eco = np.concatenate([r.eco for _, r in parts])
-        flat = []
-        for _, r in parts:
-            flat.extend(r.runs)
-        self.dep_i = dep_i[hold].tolist()
-        self.eco = eco[hold]
-        self.runs = [flat[k] for k in hold.tolist()]
-
-    def _python(self, deps, own):
-        x = self.x
-        for i, dep in enumerate(deps):
-            runs = own[i] if i in own else dep.runs
-            for r in sorted(runs, key=lambda r: (r[ADV], r[START_DAY])):
-                if r[START_DAY] <= x and (r[END_DAY] is None or r[END_DAY] > x):
-                    self.dep_i.append(i)
-                    self.runs.append(r)
+                if dep.snaps:
+                    snap = dep.replaced_at(cut, x)
+                    if snap is not None:
+                        drop[i] = True
+                        a, s = _holding(*_regime(snap, small), x)
+                        extra.append((np.full(len(a), i, np.int32), a, s))
+            if extra:
+                keep &= ~drop[f.dep_i]
+        idx = np.flatnonzero(keep)
+        dep_i, adv, start = f.dep_i[idx], f.adv[idx], f.start[idx]
+        if extra:
+            dep_i = np.concatenate([dep_i] + [e[0] for e in extra])
+            adv = np.concatenate([adv] + [e[1] for e in extra])
+            start = np.concatenate([start] + [e[2] for e in extra])
+        rank = _ranks(st)[0]
+        order = np.lexsort((rank[adv], dep_i))
+        self.dep_i, self.adv, self.start = dep_i[order], adv[order], start[order]
 
 
 def view(st, x, cut):
@@ -123,10 +224,8 @@ def read_point(st, as_of, known):
 
 
 # ---- GET /exposures -------------------------------------------------------------
-def exposure_json(st, dep, run, scan, x, cut):
-    adv = st.advisories[run[ADV]]
-    pkg = run[PKG]
-    opened = run[START_DAY]
+def exposure_json(st, dep, adv, opened, scan, x, cut):
+    pkg = adv.package
     fix_by = opened + fix_days(adv.severity_at(x))
     accepted = st.accepted_until(dep.id, adv.id, x)
     return {
@@ -146,27 +245,30 @@ def list_exposures(st, dep_ids, after, limit, ecosystem=None, as_of=None, known=
     x, cut = read_point(st, as_of, known)
     v = view(st, x, cut)
     order = st.dep_order
-    allowed = None if dep_ids is order else {st.dep_index[d] for d in dep_ids}
-    lo = 0
-    if after is not None:
-        lo = bisect_left(order, after[0])
-    eco = None if ecosystem is None else st.eco_ids.get(ecosystem, -1)
-    start = bisect_left(v.dep_i, lo)
+    lo = 0 if after is None else bisect_left(order, after[0])
+    k0 = int(np.searchsorted(v.dep_i, lo))
+    mask = None
+    if dep_ids is not order:
+        allowed = np.zeros(len(order), bool)
+        allowed[[st.dep_index[d] for d in dep_ids]] = True
+        mask = allowed[v.dep_i[k0:]]
+    if ecosystem is not None:
+        eco = _ranks(st)[1]
+        same = eco[v.adv[k0:]] == st.eco_ids.get(ecosystem, -1)
+        mask = same if mask is None else mask & same
+    idx = np.arange(k0, len(v.dep_i)) if mask is None else k0 + np.flatnonzero(mask)
     out = []
-    deps = st.deployments
-    for k in range(start, len(v.runs)):
-        i = v.dep_i[k]
-        if allowed is not None and i not in allowed:
-            continue
-        run = v.runs[k]
-        if eco is not None and run[PKG][0] != ecosystem:
-            continue
-        dep_id = order[i]
-        if after is not None and (dep_id, run[ADV]) <= after:
-            continue
-        if len(out) == limit:
-            return out, True
-        out.append(exposure_json(st, deps[dep_id], run, v.scans[i], x, cut))
+    deps, advs = st.deployments, st.adv_list
+    for c in range(0, len(idx), 1024):
+        chunk = idx[c:c + 1024]
+        for i, a, opened in zip(v.dep_i[chunk].tolist(), v.adv[chunk].tolist(),
+                                v.start[chunk].tolist()):
+            dep_id, adv = order[i], advs[a]
+            if after is not None and (dep_id, adv.id) <= after:
+                continue
+            if len(out) == limit:
+                return out, True
+            out.append(exposure_json(st, deps[dep_id], adv, opened, v.scans[i], x, cut))
     return out, False
 
 
@@ -200,47 +302,28 @@ def _accepted_pairs(st, x):
 
 def _summary(st, x, cut):
     v = view(st, x, cut)
-    advs = st.adv_list
-    crit = [st.deployments[d].attrs_at(x)[0] for d in st.dep_order]
-    accepted = _accepted_pairs(st, x)
-    if not v.runs:
+    n = len(v.adv)
+    if not n:
         return {"day": x, "open_exposures": 0, "overdue": 0, "exploited_open": 0, "risk": 0}
-    if not _small(st):
-        return _summary_python(st, v, x, cut, crit, accepted)
+    advs = st.adv_list
     sev = np.array([a.severity_at(x) for a in advs], np.int64)
     hot = np.array([a.exploited_at(x, cut) for a in advs], bool)
     fix = FIX[(sev >= 40).astype(np.int64) + (sev >= 70) + (sev >= 90)]
-    pos = st.adv_pos
-    a = np.fromiter((pos[r[ADV]] for r in v.runs), np.int64, len(v.runs))
-    opened = np.fromiter((r[START_DAY] for r in v.runs), np.int64, len(v.runs))
-    d = np.array(v.dep_i, np.int64)
+    crit = np.array([st.deployments[d].attrs_at(x)[0] for d in st.dep_order], np.int64)
+    a = v.adv.astype(np.int64)
+    d = v.dep_i.astype(np.int64)
+    accepted = _accepted_pairs(st, x)
     if accepted:
         keys = d * len(advs) + a
         acc = np.isin(keys, np.array([i * len(advs) + j for i, j in accepted], np.int64))
     else:
-        acc = np.zeros(len(a), bool)
-    late = (x - opened > fix[a]) & ~acc
+        acc = np.zeros(n, bool)
+    late = np.asarray((x - v.start) > fix[a], dtype=bool) & ~acc
     h = hot[a]
-    w = np.array(crit, np.int64)[d] * sev[a] * np.where(h, 10, 1) * np.where(late, 5, 1)
+    w = crit[d] * sev[a] * np.where(h, 10, 1) * np.where(late, 5, 1)
     w[acc] = 0
-    return {"day": x, "open_exposures": len(v.runs), "overdue": int(late.sum()),
+    return {"day": x, "open_exposures": n, "overdue": int(late.sum()),
             "exploited_open": int(h.sum()), "risk": int(w.sum())}
-
-
-def _summary_python(st, v, x, cut, crit, accepted):
-    overdue = exploited = risk = 0
-    for i, run in zip(v.dep_i, v.runs):
-        adv = st.advisories[run[ADV]]
-        sev = adv.severity_at(x)
-        acc = (i, st.adv_pos[adv.id]) in accepted
-        late = x > run[START_DAY] + fix_days(sev) and not acc
-        hot = adv.exploited_at(x, cut)
-        overdue += late
-        exploited += hot
-        if not acc:
-            risk += crit[i] * sev * (10 if hot else 1) * (5 if late else 1)
-    return {"day": x, "open_exposures": len(v.runs), "overdue": overdue,
-            "exploited_open": exploited, "risk": risk}
 
 
 def weight(st, dep_id, adv_id, opened, x):

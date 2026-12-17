@@ -197,9 +197,14 @@ class Service:
         if verified is None:
             return False
         lines, level = verified
+        # Let the old state go first: two full states at once may not fit the memory.
+        # If the document cannot be replayed, the old state comes back from the log.
+        self.state = None
         try:
             st = rebuild(lines)
         except Exception:
+            st = None
+            self.state = rebuild(self.log.lines)
             return False
         if level:
             head = json.loads(lines[0])
