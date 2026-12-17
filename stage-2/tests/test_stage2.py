@@ -156,3 +156,47 @@ def test_stage1_import_replays_old_responses_q7(c):
     assert (r.status_code, r.json()) == (a["status"], a["response"])
     bad = dict(doc, lines=doc["lines"][:-1])
     assert code(c.post("/_test/import", json=bad)) == "validation_failed"
+
+
+def test_freeze_shortens_the_horizon_gap(c):
+    """Improvement attempt 1 (T4): d1 is frozen on days 1-3, so after day 0 its next
+    usable window is day 4. Its upgrade on day 0 removes 4 days of weight before it
+    could next be upgraded; d2's (higher severity, but upgradable on day 1) removes 1.
+    With one slot, the plan for day 0 must take d1."""
+    for d in ("d1", "d2"):
+        assert post(c, f"/deployments/{d}/changes",
+                    {"day": 0, "criticality": 1, "windows": [0, 1, 2, 3, 4, 5, 6]},
+                    "tok-ops").status_code == 200
+    for p in ("libp", "libq"):
+        rel(c, p, "1.0.0")
+        rel(c, p, "1.1.0")
+    scan(c, "d1", [{"package": "libp", "version": "1.0.0"}])
+    scan(c, "d2", [{"package": "libq", "version": "1.0.0"}])
+    for adv_id, p, sev in (("A-1", "libp", 50), ("A-2", "libq", 60)):
+        post(c, "/advisories", {"advisory_id": adv_id, "package": p, "severity": sev,
+                                "likelihood": 1, "day": 0,
+                                "ranges": [{"introduced": None, "fixed": "1.1.0"}]}, "tok-feed")
+    assert post(c, "/freezes", {"deployment_id": "d1", "from": 1, "until": 3, "day": 0},
+                "tok-ops").status_code == 201
+    ups = post(c, "/plans", {"day": 0, "slots": 1}, "tok-ops").json()["plan"]["upgrades"]
+    assert [(u["deployment_id"], u["package"]) for u in ups] == [("d1", "libp")]
+
+
+def test_exposure_fields_derived_on_read_survive_import(c):
+    """Import-time change: an open exposure is kept as its opened day only; fix_by
+    comes from that day and the severity, the version from the latest scan. Both must
+    read the same after an in-range version change (R12) and after export/import."""
+    for v in ("1.0.0", "1.0.1", "2.0.0"):
+        rel(c, "libz", v)
+    scan(c, "d1", [{"package": "libz", "version": "1.0.0"}], day=1)
+    post(c, "/advisories", {"advisory_id": "A1", "package": "libz", "severity": 75,
+                            "likelihood": 1, "day": 2,
+                            "ranges": [{"introduced": None, "fixed": "2.0.0"}]}, "tok-feed")
+    scan(c, "d1", [{"package": "libz", "version": "1.0.1"}], day=5)   # still held
+    e = get(c, "/exposures", "tok-ops").json()["exposures"]
+    assert [(x["version"], x["opened_day"], x["fix_by"]) for x in e] == [("1.0.1", 2, 32)]
+    out = c.get("/_test/export").text
+    assert c.post("/_test/import", content=out).status_code == 204
+    assert get(c, "/exposures", "tok-ops").json()["exposures"] == e
+    scan(c, "d1", [{"package": "libz", "version": "2.0.0"}], day=6)   # closes it
+    assert get(c, "/exposures", "tok-ops").json()["exposures"] == []

@@ -1,10 +1,12 @@
 # builder notes — stage 2
 
 State: stage 2 opened 22:39 (ends 00:24). stage-2/ = copy of accepted stage-1 c7e3534
-(commit 022813c). Features in 6d0d361. The seed, dashboard revisions and docs follow in the
-next commit, which is the first offer. Waiting for: the verdict on the offer. Quality tuning
-(tester pack at run/tester/stage-2-quality/for-builder/, world_2 + held.py) happens only after
-the correct revision is judged, outside the repository.
+(commit 022813c). Features in 6d0d361. Offer 1 = 2a7713b (tester ACCEPT; auditor pending).
+Improvement attempt 1 (lead's go, 23:5x): freeze-aware horizon gap, and open exposures
+held as opened days (import time). Both are in the next commit with regression tests;
+see DECISIONS.md. Left out on lead's word: the greedy shared-version units (+0.1).
+Scratch: run/builder/q2 (with the greedy), run/builder/q2-report.md.
+First work item of stage 3: snapshot plus log tail on import (hot crane at 7.5-9.2 s).
 
 ## Stage-1 assumptions the stage-2 text no longer guarantees (each dealt with in 6d0d361)
 1. A package is identified by its name. Now the key is (ecosystem, name): `bodies._package`,
@@ -61,6 +63,12 @@ the correct revision is judged, outside the repository.
 - Unknown routes and methods give 404 not_found. HEAD is treated as GET.
 - GET /dashboard needs no token. The page is not data. Every data request it makes sends the
   ops token in the Authorization header.
+
+## Attempt 1 measurements (container builder-s2c, --cpus 2 --memory 3g)
+- pytest stage-2/tests: 22 passed. In-image unittest: OK. The new freeze test fails on
+  2a7713b (1 failed, 7 passed in test_stage2.py).
+- Tester's regenerated scenarios T1-T6: 0, 60, 0, 60, 0, 180, audit None.
+- Hot crane import (205 MB): 7.52 s and 7.72 s at load 9.7-11; 664 MiB, then 1.24 GiB.
 
 ## Open items / known notes
 - Import on the adversarial hot crane log of 180 days: 9.7-10.0 s against the 10 s limit

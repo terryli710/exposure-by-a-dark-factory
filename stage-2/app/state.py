@@ -88,15 +88,6 @@ class Advisory:
         }
 
 
-class Exposure:
-    __slots__ = ("version", "opened_day", "fix_by")
-
-    def __init__(self, version, opened_day, fix_by):
-        self.version = version
-        self.opened_day = opened_day
-        self.fix_by = fix_by
-
-
 class State:
     def __init__(self, reset_body):
         """reset_body is an already validated §4 reset document."""
@@ -122,7 +113,10 @@ class State:
         self.advisories = {}       # advisory_id -> Advisory
         self.adv_by_pkg = {}       # package -> [advisory ids]
         self.hits = {}             # package -> {version -> [advisory ids whose ranges hold it]}
-        self.open = {d: {} for d in self.deployments}  # dep -> {package -> {adv_id -> Exposure}}
+        # dep -> {package -> {adv_id -> opened_day}}. An open exposure's version is the
+        # deployment's current text for the package; its fix-by follows from opened_day
+        # and the advisory's severity, which never changes (§9).
+        self.open = {d: {} for d in self.deployments}
         self.plans = {}            # day -> plan json
         self.summary_cache = None  # GET /summary answer; cleared by every write (service.execute)
         self.idem = {}             # (caller, key) -> (method, path, canon body, status, body)
@@ -200,8 +194,7 @@ class State:
         for dep_id, dep in self.deployments.items():
             v = dep.packages.get(adv.package)
             if v is not None and contains(adv.ranges, v):
-                self.open[dep_id].setdefault(adv.package, {})[adv.id] = Exposure(
-                    dep.texts[adv.package], day, fix_by_for(day, adv.severity))
+                self.open[dep_id].setdefault(adv.package, {})[adv.id] = day
         return 201, {"advisory": adv.to_json()}
 
     def flag_exploited(self, adv_id, args):
@@ -220,30 +213,20 @@ class State:
         day = args["day"]
         new = {pkg: kt[0] for pkg, kt in args["packages"].items()}
         open_dep = self.open[dep_id]
-        for pkg in set(dep.packages) | set(new):
-            ver = new.get(pkg)
-            current = open_dep.get(pkg, {})
-            if ver is None:
-                open_dep.pop(pkg, None)
-                continue
-            text = args["packages"][pkg][1]
+        for pkg in dep.packages.keys() - new.keys():      # no longer runs it
+            open_dep.pop(pkg, None)
+        for pkg, (ver, _text) in args["packages"].items():
             if dep.packages.get(pkg) == ver:
-                # the same version (perhaps spelled differently): same exposures
-                for exp in current.values():
-                    exp.version = text
-                continue
-            nxt = {}
-            for adv_id in self.advisories_holding(pkg, ver):
-                exp = current.get(adv_id)
-                if exp is None:
-                    exp = Exposure(text, day, fix_by_for(day, self.advisories[adv_id].severity))
-                else:
-                    exp.version = text
-                nxt[adv_id] = exp
-            if nxt:
-                open_dep[pkg] = nxt
-            else:
+                continue    # the same version (perhaps spelled differently): same exposures
+            holding = self.advisories_holding(pkg, ver)
+            if not holding:
                 open_dep.pop(pkg, None)
+                continue
+            current = open_dep.get(pkg)
+            if current:     # still held: the exposure stays open with its opened_day
+                open_dep[pkg] = {a: current.get(a, day) for a in holding}
+            else:
+                open_dep[pkg] = dict.fromkeys(holding, day)
         dep.packages = new
         dep.texts = {pkg: kt[1] for pkg, kt in args["packages"].items()}
         dep.last_scan_day = day
@@ -284,14 +267,15 @@ class State:
         return 201, {"plan": plan}
 
     # ---- reads ---------------------------------------------------------------
-    def exposure_json(self, dep_id, adv_id, exp):
+    def exposure_json(self, dep_id, adv_id, opened):
         adv = self.advisories[adv_id]
+        fix_by = fix_by_for(opened, adv.severity)
         return {
             "deployment_id": dep_id, "advisory_id": adv_id,
             "ecosystem": adv.package[0], "package": adv.package[1],
-            "version": exp.version, "opened_day": exp.opened_day,
-            "fix_by": exp.fix_by, "exploited": adv.exploited_day is not None,
-            "overdue": self.max_day > exp.fix_by,
+            "version": self.deployments[dep_id].texts[adv.package], "opened_day": opened,
+            "fix_by": fix_by, "exploited": adv.exploited_day is not None,
+            "overdue": self.max_day > fix_by,
         }
 
     def list_exposures(self, dep_ids, after, limit, ecosystem=None):
@@ -307,19 +291,19 @@ class State:
                 if ecosystem is None or pkg[0] == ecosystem:
                     items.extend(pkg_map.items())
             items.sort(key=lambda kv: kv[0])
-            for adv_id, exp in items:
+            for adv_id, opened in items:
                 if after is not None and (dep_id, adv_id) <= after:
                     continue
                 if len(out) == limit:
                     return out, True
-                out.append(self.exposure_json(dep_id, adv_id, exp))
+                out.append(self.exposure_json(dep_id, adv_id, opened))
         return out, False
 
-    def weight(self, dep, adv, exp, d):
+    def weight(self, dep, adv, opened, d):
         w = dep.criticality * adv.severity
         if adv.exploited_day is not None and adv.exploited_day <= d:
             w *= 10
-        if d > exp.fix_by:
+        if d > fix_by_for(opened, adv.severity):
             w *= 5
         return w
 
@@ -334,13 +318,13 @@ class State:
         for dep_id, pkgs in self.open.items():
             dep = self.deployments[dep_id]
             for advs in pkgs.values():
-                for adv_id, exp in advs.items():
+                for adv_id, opened in advs.items():
                     adv = self.advisories[adv_id]
                     total += 1
-                    if d > exp.fix_by:
+                    if d > fix_by_for(opened, adv.severity):
                         overdue += 1
                     if adv.exploited_day is not None:
                         exploited += 1
-                    risk += self.weight(dep, adv, exp, d)
+                    risk += self.weight(dep, adv, opened, d)
         return {"day": d, "open_exposures": total, "overdue": overdue,
                 "exploited_open": exploited, "risk": risk}

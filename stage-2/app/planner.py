@@ -13,7 +13,7 @@ every candidate is on it (rule 4). Remaining candidates whose chosen version is
 already a chosen unit's target join that unit at no slot cost.
 
 Each pair is valued over a horizon of D = gap + LOOKAHEAD days, where gap is the
-number of days to the deployment's next window: the weight an upgrade removes
+number of days to the deployment's next window that is not frozen: the weight an upgrade removes
 over those days (exposures it closes, minus exposures the new version opens,
 with the 5x factor on days past a fix-by day). The version is the allowed one
 with the least weight left over the horizon (ties: newest); pairs are ranked by
@@ -34,12 +34,23 @@ from .state import fix_by_for
 LOOKAHEAD = 7
 
 
-def _next_gap(windows, day):
-    wins = set(windows)
-    for k in range(1, 8):
-        if (day + k) % 7 in wins:
-            return k
-    return 7
+MAX_GAP = 200   # longer than any quarter; keeps horizons (and their sums) small
+
+
+def _next_gap(dep, day):
+    """Days until the deployment can next be upgraded: the next day after `day`
+    that is in its windows and not frozen (at most MAX_GAP)."""
+    wins = set(dep.windows)
+    c = day + 1
+    while c - day < MAX_GAP:
+        covering = [b for a, b in dep.freezes if a <= c <= b]
+        if covering:
+            c = max(covering) + 1
+        elif c % 7 in wins:
+            return c - day
+        else:
+            c += 1
+    return MAX_GAP
 
 
 def horizon_weight(per_day, day, horizon, fix_by):
@@ -140,7 +151,7 @@ def _candidates(state, day):
         dep = state.deployments[dep_id]
         if weekday not in dep.windows or dep.frozen(day):
             continue
-        horizon = _next_gap(dep.windows, day) + LOOKAHEAD
+        horizon = _next_gap(dep, day) + LOOKAHEAD
         for pkg, advs in state.open[dep_id].items():
             if not advs:
                 continue
@@ -160,9 +171,10 @@ def _candidates(state, day):
             # open exposures keep their own fix-by day when the new version still holds them
             delta = np.zeros(len(view.adv_ids), dtype=np.float64)
             before = 0
-            for adv_id, exp in advs.items():
+            for adv_id, opened in advs.items():
                 i = view.adv_index[adv_id]
-                h = horizon_weight(view.per_day[i], day, horizon, exp.fix_by)
+                fix_by = fix_by_for(opened, state.advisories[adv_id].severity)
+                h = horizon_weight(view.per_day[i], day, horizon, fix_by)
                 before += h
                 delta[i] = h - new_w[i]
             cost = (new_spread + view.spread(delta))[start:]
@@ -239,7 +251,7 @@ def _preventive(state, day, taken, spare):
         dep = state.deployments[dep_id]
         if weekday not in dep.windows or dep.frozen(day):
             continue
-        gap = _next_gap(dep.windows, day)
+        gap = _next_gap(dep, day)
         for pkg, cur in dep.packages.items():
             if (dep_id, pkg) in taken:
                 continue

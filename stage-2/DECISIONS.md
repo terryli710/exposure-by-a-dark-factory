@@ -48,9 +48,48 @@ as BigInt-safe strings, so they are shown exactly.
 See NOTES.md "What was run". The crane versions of 61 characters (the largest keys) at full
 volume give a worst scan of 37 ms and a worst plan of 80 ms.
 
-## Quality
-Not yet tuned for stage 2. The stage-1 planner is kept, with slot units. The bound and the
-cause split for world_2 follow after the correct revision is judged.
+## Open exposures as opened days (app/state.py) — import time
+An open exposure is held only as its opened day: `state.open[dep][pkg][adv] = opened_day`.
+`fix_by` follows from the opened day and the severity, and `version` is the deployment's
+current text for the package. Both are computed when read, so they cannot drift. A scan that
+reports a package at the same version (in any spelling) leaves its exposures untouched.
+A version change that is still held keeps each exposure's opened day (R12). The log format
+is unchanged, so earlier exports still import.
+Reason: replaying the log on import rebuilt one object per exposure per scan. On the hot
+crane log of 180 days (205 MB, 57,799 lines) the import at the offer 2a7713b took 11.45 s
+and 11.94 s at load 4.7-5.8, over the 10 s limit. With this change it takes 7.9-9.2 s
+under the same load, and 7.5/7.7 s at load 9.7-11. Memory stays level at 1.24-1.25 GiB
+after repeated imports. That is still above half the limit. The next step (stage 3) is a
+snapshot plus the log tail on import, so that only the tail is replayed.
+Regression test: tests/test_stage2.py::test_exposure_fields_derived_on_read_survive_import.
+
+## Quality — improvement attempt 1 (world_2, tester's tuning pack)
+Paper scenarios T1-T6 (start/best 150/0, 100/60, 300/0, 200/60, 30/0, 540/180). At
+2a7713b all were at best except T4, freeze (200). Cause: the horizon gap counted days to
+the next window and ignored freezes. d01, frozen on days 1-3, looked as if it could wait
+one day, so day 0's one slot went to d02 and d01 stayed exposed until day 4. Change:
+`planner._next_gap(dep, day)` is the number of days to the next window day that no freeze
+covers (cap 200). It sets the horizon (gap + 7) and the preventive score. Now T1-T6 score
+0, 60, 0, 60, 0, 180: all at best, with world_2.audit None.
+Regression test: tests/test_stage2.py::test_freeze_shortens_the_horizon_gap, which fails
+on 2a7713b.
+
+Tuning set (14 quarters, held.quarter_score, total):
+| variant | total |
+|---|---|
+| 2a7713b | 601.1 |
+| + freeze-aware gap (this revision) | 601.1 (no quarter changes by more than 0.1) |
+| + greedy shared-version units (best (package, version) over every pair it helps) | 601.2, left out: 0.1 is not worth the code |
+| + likelihood as a flat chance of exploitation, factor 1 + 9 L/1000 | 590.0, rejected |
+| bound: slots unlimited on every day | 856.9 |
+
+Cause split: almost all of the gap to the bound is slot shortage (18 slots on weekdays and
+6 on weekend days, for 200-300 deployments). It sits in the default, largest, long_default
+and dense_short quarters, each 20-40 points below its unlimited score. Sharing versions
+carries almost none of it. Likelihood does predict exploitation in these quarters
+(L >= 300: about 60% exploited, about 10 days after publication; L < 100: about 5%). Used
+flat over the horizon it hurt, so a timing-aware use is the next candidate. Carried forward
+to stage 3: this bound and split.
 
 # Stage 1 decisions (carried over)
 
