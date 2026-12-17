@@ -15,6 +15,8 @@ release's own text; a scan's text for what a deployment runs, Q2).
   of non-digits (`~` < end < letters < other symbols) and digits (as numbers). The key pads
   each part to fixed pairs, so tuple comparison is the order.
 Texts longer than 64 characters, or outside the grammar, are 422 validation_failed.
+Parsed keys are cached per (ecosystem, text) (lru_cache, 65536 entries). Scans and replays
+repeat the same texts, and a crane key costs about 7 us to build.
 
 ## Slots (app/planner.py, Q4)
 Upgrades sharing (ecosystem, package, target version) share one slot when the ecosystem is

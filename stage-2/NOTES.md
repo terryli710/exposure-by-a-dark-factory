@@ -47,7 +47,14 @@ the correct revision is judged, outside the repository.
 - full_volume.py random 90 0.2 with ECO=crane (versions of 61 characters): worst scan 37 ms,
   plan 80 ms, summary 5 ms, exposures 2 ms, export 0.16 s, import 3.5 s (46 MB),
   436 MiB, restart to healthy 4.0 s, state equal after restart.
-- full_volume.py hot 180 1.0 ECO=crane: see the results in the offer.
+- full_volume.py hot 180 1.0 ECO=crane (one package, 3000 releases, 600 advisories x 10 ranges,
+  all 300 deployments rescanned daily, 61-character crane versions; built against the method):
+  180 days in 78.6 s. Export 205 MB. Import first took >30 s (client timeout): 10 of every
+  16.5 s of replay went to crane parsing. Fix: versions.parse caches keys (lru_cache 65536,
+  immutable tuples). Then rebuild 8.4 s in-process, and HTTP import 9.7 s / 10.0 s (load
+  1.8), 1.27 GiB after two imports. At the 10 s import limit: an open item (see below).
+- Empty fleet (reset with no teams) at 375 px: zeros, "Nothing exploited or overdue",
+  "No open exposures".
 
 ## Assumptions (beyond rulings)
 - Query `deployment_id` is checked after the `limit`/`after` shape (422 before 404).
@@ -56,4 +63,6 @@ the correct revision is judged, outside the repository.
   ops token in the Authorization header.
 
 ## Open items / known notes
-- Import on large adversarial logs takes seconds (stage 1: 6.4 s hot plain, 10 s limit).
+- Import on the adversarial hot crane log of 180 days: 9.7-10.0 s against the 10 s limit
+  (stage 1, hot plain: 6.4 s). Random crane full volume, 90 days: 3.5 s (before the cache).
+  Next: avoid parsing each line twice, and replay scans without rebuilding unchanged packages.

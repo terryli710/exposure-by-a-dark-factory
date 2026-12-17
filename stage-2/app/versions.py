@@ -5,6 +5,7 @@ exactly when their keys are equal, and one is older exactly when its key is
 smaller. Keys are only ever compared within one ecosystem. Text that is not a
 version of the ecosystem, or is longer than 64 characters, raises Invalid.
 """
+import functools
 import re
 
 ECOSYSTEMS = ("plain", "wren", "heron", "crane")
@@ -29,6 +30,11 @@ class Invalid(Exception):
 def parse(ecosystem, text):
     if not isinstance(text, str) or len(text) > MAX_LEN:
         raise Invalid("invalid version")
+    return _parse_valid_length(ecosystem, text)
+
+
+@functools.lru_cache(maxsize=1 << 16)   # scans repeat the same texts; keys are immutable
+def _parse_valid_length(ecosystem, text):
     return _PARSERS[ecosystem](text)
 
 
