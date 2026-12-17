@@ -89,3 +89,4 @@
 - 06:08 fix offer 4ee6748 (SAT completion, D4.8 NP-completeness, grid 26/30, ten 4-7/10, reset memory fixed, RUN.md, screen) sent to both judges.
 - 06:09 lead check on clean clone of 4ee6748: "claimed stage: 4 on the shipped checks" (checks/lead-s4-4ee6748). Waiting for verdicts.
 - 06:23 4ee6748 REJECTED by auditor (KL1 only, grid 16-20/24). Rejections stage 4: 2 (2 against-code) -> KL1 is a known limit from now on. Fix request for revision 3 (withdrawn count note + KL1 in NOTES) sent; tester called off.
+- 06:25 revision 3 38548c4 (withdrawn count + KL1 in NOTES) sent to both judges as FINAL.
