@@ -37,8 +37,8 @@ Then check the full list, by ecosystem, when planning upgrades with a team.
 | Before open | A welcome panel that explains what to type, and that the token stays in the request header and is never stored. |
 | Loading | "Loading…" status text. Buttons stay usable. A later answer replaces an earlier one (sequence guard). |
 | Wrong token (401/403) | A red message, "That token is not the operations token…". No fleet is shown, including a stale one from an earlier open (Q8). |
-| Other error / service down | A separate problem message (element `problem`, not `dashboard-error`, which is only for a token that is not the ops token) with the reason. The layout stays (cards, filter bar, Act first, list), but every figure is blank ("—") and the panels say "Not shown: the last read failed", so nothing stale is shown. The status line gives the time of the last good read and its age. Refresh stays enabled and tries again with the token that opened the fleet. If the first open fails this way, the welcome panel stays. |
-| Refreshing after an error | The problem message and the blank layout stay in place while "Reading the fleet again…" shows; nothing moves until the answer arrives. Then the figures fill in and the problem message goes. |
+| Other error / service down | A separate problem message (element `problem`, not `dashboard-error`, which is only for a token that is not the ops token) with the reason. Stage 4: the figures of the last good read stay, greyed (cards, counts, Act first, list and trend), and the change deltas are hidden. The status line says "Greyed figures are from the last good read, 10:54:24 (3 min ago); the read at 10:57:40 failed", and the age keeps ticking. "Show the next 50" is disabled. Refresh stays enabled and tries again with the token that opened the fleet. If the first open fails this way, the welcome panel stays. A wrong token still shows no fleet (Q8). |
+| Refreshing after an error | The problem message and the greyed layout stay in place while "Reading the fleet again…" shows; nothing moves until the answer arrives. Then the figures fill in and the problem message goes. |
 | Empty fleet / empty filter | Cards show zeros. The list shows "No open exposures" (for the filter, it names the ecosystem). "Act first" says nothing is exploited or overdue. |
 | Filled | Cards, filter bar with counts, Act first, and the list. |
 | Act-first item chosen | Its row is highlighted (amber outline) and scrolled to the middle of the screen; or the item says why the row is not in the list. |
@@ -88,3 +88,30 @@ day 40.
    look: the age line began with a lone "·" when the status was empty (service down);
    the separator now appears only after a status. scrollWidth = 375 and 1280 in every
    state; no request leaves the service; no console errors.
+
+## Stage 4 (users look for: accepted risk, what moved, the rest of the list)
+Fixed parts kept exactly: the `exposures` container holds the first 50 rows in the service's
+order, with the same testids; the summary cards and state texts are unchanged (S12).
+- Accepted risk: a row whose exposure is accepted carries an "accepted to N" badge beside
+  its state (never inside the state text). The counts line adds "· N accepted". In Act
+  first, an exploited exposure that is accepted goes last, saying "Exploited — risk
+  accepted until day N", in a muted style, so it is not taken for work to do today.
+- Rows beyond 50: "Show the next 50" under the fixed list reads `/exposures?after=` into a
+  separate block, with a note such as "Rows 1–100 of 412"; it follows the ecosystem chosen.
+- Risk trend: a line of the risk at the end of each of the last 14 days (`/summary?as_of=`),
+  with "Risk, day 27 to 40: 32,577 → 89,147 (▲ +56,570)". It sits under the cards on
+  desktop, and under Act first on a phone.
+- Phone: Act first shows the 3 most urgent items and a "Show all N" button.
+
+Revisions (screenshots at 375 and 1280 px, Playwright in a container; run/builder/shots/v4.py):
+1. First stage-4 screen: the accepted badge, the next-50 button and the greyed stale state
+   are present. Seen: a stray "·" when the status text is empty, and no sign of how the risk
+   moved. Changed: the separator is drawn by CSS only between two texts; the 14-day risk
+   trend is added.
+2. The trend pushed Act first below the fold on the phone. Changed: the trend moved inside
+   the layout after Act first on the phone; cards in 3 columns with Risk spanning 2; unchanged
+   deltas hidden on the phone.
+3. After a failed read, the counts line still looked current. Changed: it is greyed with the
+   other figures. Checked at both widths: no horizontal scroll at 375 px, no console errors,
+   the 3 urgent items and "Show all N" are above the fold, "Show the next 50" adds rows 51-100
+   and 101-150 on a 300-deployment fleet.

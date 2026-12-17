@@ -1,4 +1,81 @@
-# builder notes — stage 3
+# builder notes — stage 4
+
+State (04:50): stage 4 opened 03:09 (builder start 03:26); last stage, ends 07:09.
+stage-4/ = copy of accepted stage-3 c609a23 (commit 7d814b7). Commits: 99a1d9a (all of
+stage-4.md), c46dbd9 (limits), 8fe77a9 (kill4), 12a4cc0 (KL1 local search), 217faa7
+(dashboard + example), then the docs commit offered to lead. Waiting for verdicts.
+
+## Stage-3 assumptions the stage-4 text no longer guarantees (each dealt with in 99a1d9a)
+1. An advisory's ranges and severity never change (stage-3 state.py Advisory, "severity,
+   which never changes"). Amendments break it. Now `Advisory.add_event` keeps (day, seq,
+   ranges, severity) and `severity_at(day)`; the current values serve the planner.
+2. `hits`/`hits_t` cached which advisories cover a version forever. Now
+   `State._forget_hits(pkg, day)` drops them on an amendment or withdrawal.
+3. fix_by used the one severity at read time. Now the severity on the day read (S2):
+   reads.py takes `severity_at(x)`, the planner the severity on the plan's day.
+4. Exposure history as open + closed rows, append-only in day order (stage-3 history.py).
+   A late scan rewrites a deployment's past, so history.py is gone. Exposures are runs over
+   moments (timeline.py); `State._rework(dep, m)` works a deployment's runs out again from a
+   late scan's moment and keeps the runs it replaced (`dep.snaps`, for `known`).
+   STRUCTURE CHANGE.
+5. Scans appended in day order, current = last received. Now `Deployment.scans` is ordered by
+   moment (day, seq) and `State._late_scan` inserts at its place; `current_scan()` is the
+   highest moment, not the last received.
+6. `scan()` diffed against the current packages. A late scan earlier than the newest one does
+   not change what a deployment runs now; it changes the past until the next scan
+   (`_late_scan`, `_rework`).
+7. `add_advisory` opened exposures from the current packages: still right (an advisory is never
+   late). Its runs start at its moment (`_open_run`).
+8. `flag_exploited` set exploited_day = day. Now the flag keeps its own day and `since`;
+   `exploited_at(day, cut)` leaves a flag accepted at or after the cut out (S14).
+9. The past-summary cache assumed a past day's end never changes. A late scan changes it; reads.py
+   keeps PAST=512 summaries keyed by the change counter, dropped on every late scan.
+STRUCTURE CHANGE (reads.py replaces the history reads).
+10. Weight and overdue now depend on acceptances: `State.accepted_until`; the planner leaves
+    exposures accepted on the plan's day off the list and out of rule 4 (planner.py:164).
+11. Floors after a stage-3 import: scans below the document's highest day are 409 stale_time and
+    `known` below it is 422 (`State.scan_floor`, S5).
+12. Export/import: the log replay covers the new requests; stage-3 bodies are replayed exactly.
+
+## Carried items from stage 3 (first work item), with what changed
+- KL1 (rule 4, planted CSP, audit/tools/csp4.py). Changed in 12a4cc0: app/lsearch.py, a
+  min-conflicts local search (0.05 s or 3000 steps per question), runs before cdcl.CDCL; any
+  answer is re-checked for rule 3 and the room as before. csp4 on 12a4cc0 (load 1.6-2.0,
+  container --cpus 2 --memory 3g; plan seconds, upgrades):
+  | case | before (c609a23 code) | now |
+  |---|---|---|
+  | 3 30 50 25 50 3 (KL1 command) | 0.702, 0 | 0.064, 12, q00 moved |
+  | 5 30 90 25 50 3 | 0.704, 0 | 0.704, 0 |
+  | 5 30 90 25 50 5 | 0.705, 0 | 0.704, 0 |
+  | 7 30 100 25 50 3 | 0.704, 0 | 0.704, 0 |
+  | 3 30 50 25 50 5 | 0.140, 10 | 0.092, 10 |
+  | 7 30 100 25 50 10 | 0.309, 18 | 0.216, 18 |
+  Rule 3 holds and every answer is inside 1 s in every case; three cases still reach the
+  net. Tried and dropped: 0.15 s / 10000 steps per question (no case more found; seed 13
+  V80 K3 also reaches the net).
+- trap_cyc plan 0.70 s with a scan behind it 0.66 s: the net is unchanged (0.7 s), so the scan
+  behind it stays below 1 s.
+- Export at crane max history: full_volume.py ECO=crane hot 180: export 207.9 MB.
+- Import: crane hot 180, 6.55-6.74 s (three runs); random 180 8.66 s once. Inside 10 s, over
+  half of it (note). Import lets the old state go before building the new one (c46dbd9).
+- Dashboard notes: rows beyond 50 ("Show the next 50" below the fixed list), phone Act first
+  shows 3 with "Show all N", figures greyed with their age after a failed read, the "·"
+  separator only between two texts. DESIGN.md "Stage 4 revisions".
+
+## Measurements on the offered revision's code
+- HTTP suite: 80 passed, 1458 subtests (44 s). unittest internal, versions, rule4, timeline:
+  all OK; Rule4Planted found 14 of 18 (printed, not asserted).
+- kill4.py: SIGKILL after 30 s of mixed stage-4 writes; 82,890 answers and settled known reads
+  sent again after restart: 0 mismatches.
+- full_volume4: known/as_of reads <= 0.011 s; 50 in flight max 0.225 s; memory <= 2.0 GB.
+- world_4 (run, not opened), seeds 1-8, the offered code: audit None in every quarter;
+  loss 133.5, 108.3, 79.5, 63.9, 99.5, 74.6, 90.7, 116.0 million.
+- Policy: the accepted stage-3 policy with exposures accepted on the plan's day left off (the
+  stage-4 starting policy is the stage-3 starting policy with the same change). No quality
+  work in this revision; a quarter-by-quarter comparison with a stage-4 starting stand-in was
+  not run.
+
+# Stage 3 notes (carried)
 
 State: stage 3 opened 00:12 (ends 03:42). stage-3/ = copy of accepted stage-2 05f0c74
 (commit dad0f78). First offer aa61f7b REJECTED (rejection 1, against-code count 1):

@@ -1,3 +1,112 @@
+# Stage 4 decisions
+
+## D4.1 Exposures as runs over moments (app/timeline.py, app/state.py; rulings S1, S3)
+- Requests are ordered by day, then by the order the service accepted them, so a moment is
+  (day, seq), where seq is the request's place in the log. Only scans can come late (up to
+  14 days below the highest accepted day). Every other request keeps the stage-3 stale_time
+  rule, so it comes at the latest moment.
+- An exposure is one run `[advisory, package, start day, start seq, end day, end seq, LOC]`,
+  from the moment rule 2 starts to hold until the moment it stops (S3). Its `opened_day` is
+  the run's start day. A request at the latest moment opens and closes runs step by step,
+  as stage 3 did.
+- A late scan dated m: the runs that ended before m stay. Every other run of that
+  deployment is worked out again from m on by `timeline.resume`, using the scans of at most
+  the last 14 days and the advisory timelines (`State._rework`). The current runs (`State.open`)
+  change only when the late scan is the newest scan of the deployment. `tests/test_timeline.py`
+  checks that the step-by-step runs, the reworked runs and `timeline.runs_of` from scratch
+  are the same on random request streams with late scans, amendments and withdrawals.
+- Amendments and withdrawals are advisory events at their moment (`Advisory.add_event`). They
+  close or open runs on every deployment running the package. Rule 5 uses the severity on the
+  day read (S2).
+
+## D4.2 `known` (app/reads.py, `Deployment.replaced_at`; ruling S4)
+- `cut` = the seq of the first accepted request with a day greater than `known`
+  (`State.cut_of`). With no such request, the read is the full state: requests accepted later
+  with a day of at most `known` still enter it, as the text says. A refused request is in the
+  log for retries but changes nothing.
+- Claim: a read at the end of day x (x <= known) as known at `cut` gives the answer of a
+  service that got only the requests accepted before `cut`.
+  Proof:
+  - Every request accepted at or after `cut` that is not a late scan has a day greater than
+    `known` >= x. It opens and closes runs only at moments after day x. So it does not change
+    which runs are open at the end of x, nor their start days, via or versions at x.
+  - A flag accepted at or after `cut` may have `since` <= x. `Advisory.exploited_at(x, cut)`
+    leaves it out by its seq (S14).
+  - A late scan accepted at or after `cut` and dated after x changes only moments after x.
+  - Take, for one deployment, the first late scan accepted at or after `cut` and dated x or
+    earlier. `_rework` kept, as arrays, every run of that deployment that ended at or after
+    its moment, or still held. These are the runs as they were when it was accepted.
+    - A run open at the end of x has an end day greater than x, and x is at or after that
+      scan's day. So the run ended at or after the scan's moment and is among those kept.
+    - Between `cut` and that scan, every request accepted for this deployment was not a late
+      scan dated x or earlier, since this is the first one. By the first point, none of them
+      changes the end of day x.
+    So the kept runs, read at x, are the runs a service with only the requests before `cut`
+    would have.
+  - A deployment with no such scan reads its current runs. By the first point, they agree at
+    x.
+- Reads with `known` below a stage-3 import's highest day are 422 (S5).
+
+## D4.3 Reads (app/reads.py)
+- Each deployment's runs are kept as arrays (Rows) that grow with them. All deployments'
+  arrays are joined once per change of any run (Flat). A read at x is a few vector
+  operations: start <= x < end, the severity at x of each advisory, weight, overdue, and
+  accepted on x.
+- Day values: int64 while every day is below 2^62, Python-int object arrays above it.
+- Caches:
+  - the latest 8 views, for reads that come together;
+  - PAST = 512 summaries of past days. They are keyed by the change counter, so a late scan,
+    which can change a past day's end, invalidates them.
+
+## D4.4 Accepted risk (State.accept, accepted_until; rulings S7, S9, S13)
+- An exposure is accepted on day d when an acceptance of its deployment and advisory has
+  day <= d < until. On those days it weighs 0 and is never overdue.
+- The planner leaves exposures accepted on the plan's day off the list and out of rule 4.
+  This is the stage-4 starting policy's change, applied to the accepted stage-3 policy.
+
+## D4.5 Imports (app/service.py; S5)
+- Stage-3 documents are replayed exactly. Responses completed before the export are
+  repeated as they were.
+- The floor is the document's highest day. A scan below it is 409 stale_time and `known`
+  below it is 422. The floor is written in the log head, so it survives a restart and a
+  later export.
+- Import lets the old state go before it builds the new one (c46dbd9). This keeps the peak
+  memory at one state.
+
+## D4.6 KL1: local search before the learning search (app/lsearch.py; 12a4cc0)
+- What stays: the arc-consistent search with its budget, then `cdcl.CDCL` (complete), all
+  under the 0.7 s net. Every answer is re-checked for rule 3 and the room.
+- Added: `lsearch.search` runs between them, for 0.05 s or 3000 steps per question.
+  - Start: every package at its stay value; the target at its cheapest closing value.
+  - Step: pick a package in a broken pair. Give it the value with the fewest broken pairs,
+    where each slot over the room counts as 2 broken pairs. Noise is 10%, and the seed is
+    fixed per question.
+  - It can only answer "found". When it finds nothing, CDCL runs with the time that is left.
+  - It changes no rule: an answer it gives passes the same checks as before (tests
+    Rule4LocalSearch and test_random_worlds_with_the_learning_search_alone).
+- csp4 (load ~2):
+
+  | case | before | now |
+  |---|---|---|
+  | 3/50/3, the KL1 command | 0.702 s, 0 upgrades | 0.064 s, 12 upgrades, q00 moved |
+  | 3/50/5 | 0.140 s | 0.092 s |
+  | 7/100/10 | 0.309 s | 0.216 s |
+  | 5/90/3, 5/90/5, 7/100/3 | net | net |
+
+- When the net stops a search, the answer is the plan as built so far. It has fewer
+  upgrades than slots while an allowed closing set may exist, so rule 4 can be broken then
+  (the counterexamples are the three csp4 cases above). Rule 3 holds always. This is
+  unchanged from stage 3 ("Rule 4 completion"). The question is NP-hard (3-colouring
+  reduces to it), so no bound below 1 s is proven.
+
+## D4.7 Limits (measured in a container with --cpus 2 --memory 3g)
+- Reads with as_of/known: at most 0.011 s. With 50 in flight: at most 0.225 s.
+- Memory: at most 2.0 GB at full volume (full_volume4).
+- Import of the crane hot 180-day export (207.9 MB): 6.55-6.74 s. A random 180-day export
+  took 8.66 s once. Both are inside the 10 s limit but over half of it.
+- kill4: the service was killed with SIGKILL during mixed stage-4 writes. After restart,
+  82,890 answers and settled known reads were sent again, with 0 mismatches.
+
 # Stage 3 decisions
 
 ## Requirements on releases (app/bodies.py `_requires`, ruling P8)
