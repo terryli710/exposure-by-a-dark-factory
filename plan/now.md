@@ -1,6 +1,6 @@
 stage: 1, opened 2026-12-16 21:07 PST (ends 22:52)
-revision that counts: none — fedf8af REJECTED by tester (F1: R16 Bearer parsing), rejection 1
-builder: fix F1 (R16) + notes N2 (exception->422) and N5 (.pyc) in stage-1/; offer new full hash
-tester: finish quality measurement on fedf8af (baseline for attempt 1); then judge next offer
-auditor: judging of fedf8af CALLED OFF — send findings so far, marked partial, no verdict file, within 10 min
-called off: auditor review of fedf8af
+revision that counts: 9158280f21a138ee930ec4f0a1133beccd417b5c (offer 2 = fix c33493f + attempt 1 planner)
+tester: judge 9158280 in full; on verdict, measure quality on measure-set.json vs fedf8af
+auditor: judge 9158280 in full
+builder: attempt 2 (last for stage 1) outside the repo using tester's tuning pack; no stage-1/ commit unless asked
+called off: nothing

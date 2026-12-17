@@ -10,3 +10,6 @@
 - tester quality tooling ready: run/tester/stage-1-quality (offline start_loss, measure.py, scenarios S1-S7 paper-solved, memloop, judge.sh)
 - offer 1: fedf8afeafc305276d666dce682555992b01c0ff at 21:44; sent to both judges
 - fedf8af REJECTED by tester (9328dab): F1 R16 bearer case/space. auditor called off. fix request sent.
+- auditor also REJECT fedf8af (audit/verdicts/..., same F1 + trailing space "Bearer O "); counted as the same rejection 1
+- builder attempt 1 ready outside repo (run/builder/s1v2, attempt1.md): horizon next-window+7; held-out seeds 4-9 209.15M -> 180.85M (§14 403.86M). Told builder: commit fix, then attempt 1 on top, offer the top.
+- offer 2: 9158280f21a138ee930ec4f0a1133beccd417b5c (fix c33493f + attempt 1) at 22:03; to both judges
