@@ -13,3 +13,6 @@
 - auditor also REJECT fedf8af (audit/verdicts/..., same F1 + trailing space "Bearer O "); counted as the same rejection 1
 - builder attempt 1 ready outside repo (run/builder/s1v2, attempt1.md): horizon next-window+7; held-out seeds 4-9 209.15M -> 180.85M (§14 403.86M). Told builder: commit fix, then attempt 1 on top, offer the top.
 - offer 2: 9158280f21a138ee930ec4f0a1133beccd417b5c (fix c33493f + attempt 1) at 22:03; to both judges
+- quality fedf8af (measure-set, 16q): mean 40.7, worst 8.4 (small), max loss/start 0.916; none worse than start. 274 s per run. S4 short by 70.
+- auditor ACCEPT 9158280 (7972256). note: stage-1/tests/__pycache__/test_api.cpython-312-pytest-9.1.1.pyc still tracked -> builder to git rm --cached with next commit; auditor to look again
+- tester ACCEPT 9158280 (7bd1a6c), 461/461, 5 planted faults caught. lead check on clean clone: stage 1 pass, claimed 1 (checks/lead-s1-9158280); accept-check exit 0. 9158280 is the fallback final. Waiting: quality of 9158280, builder attempt 2 (+ .pyc removal).
