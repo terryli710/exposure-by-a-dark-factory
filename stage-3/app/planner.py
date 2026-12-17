@@ -29,6 +29,7 @@ from bisect import bisect_left, bisect_right
 
 import numpy as np
 
+from .rule3 import Build, DepSearch, Exhausted
 from .state import fix_by_for
 
 LOOKAHEAD = 7
@@ -39,13 +40,14 @@ MAX_GAP = 200   # longer than any quarter; keeps horizons (and their sums) small
 
 def _next_gap(dep, day):
     """Days until the deployment can next be upgraded: the next day after `day`
-    that is in its windows and not frozen (at most MAX_GAP)."""
+    that is in its windows and not frozen (at most MAX_GAP). Freezes are merged
+    spans, so this does not grow with the number of freezes (stage-2 note N1)."""
     wins = set(dep.windows)
     c = day + 1
     while c - day < MAX_GAP:
-        covering = [b for a, b in dep.freezes if a <= c <= b]
-        if covering:
-            c = max(covering) + 1
+        until = dep.frozen_until(c)
+        if until is not None:
+            c = until + 1
         elif c % 7 in wins:
             return c - day
         else:
@@ -182,69 +184,149 @@ def _candidates(state, day):
     return out
 
 
+
+
+# Search budgets (rule3.DepSearch nodes). See DECISIONS.md "Rule 4" for what happens
+# when one runs out.
+TRY_VERSIONS = 3          # best versions of a pair tried in the ranked phase
+PLACE_NODES = 2000        # nodes for placing one pair in the ranked and join phases
+COMPLETE_NODES = 200000   # nodes for the rule-4 completion of one plan
+
+
+def _version_order(masked):
+    """Indices of the allowed versions, least weight left first; ties: newest."""
+    idx = np.flatnonzero(masked < np.inf)
+    keys = masked[idx]
+    return idx[np.lexsort((-idx, keys))]
+
+
+class _Planner:
+    def __init__(self, state, day, slots):
+        self.state = state
+        self.day = day
+        self.slots = slots
+        self.build = Build(state, slots)
+        self.searches = {}
+
+    def search_for(self, dep):
+        s = self.searches.get(dep.id)
+        if s is None:
+            s = self.searches[dep.id] = DepSearch(self.state, dep, self.build)
+        return s
+
+    def add(self, dep, members):
+        self.build.add(dep.id, members)
+        self.searches.pop(dep.id, None)
+
+    def place(self, dep, pkg, versions, max_cost, nodes):
+        """Add the first allowed set moving pkg to one of `versions`; True when added."""
+        build = self.build
+        build.nodes, build.limit = 0, nodes
+        try:
+            got = self.search_for(dep).find(pkg, versions, max_cost)
+        except Exhausted:
+            got = None
+        if got is None:
+            return False
+        self.add(dep, got)
+        return True
+
+
 def plan(state, day, slots):
-    """Rule 3: candidates only (in window, not frozen, newer unyanked release).
-    Rule 4: units (one slot each) are taken in order of benefit until `slots` slots
-    are used, so a plan using fewer slots holds every candidate pair."""
+    """Rule 3: only allowed sets are added (rule3.DepSearch), in window, not frozen.
+    Rule 4: after the ranked phases, a completion pass adds, while slots are left,
+    any allowed set that closes an open exposure the plan leaves open."""
     if slots == 0:
         return []
     pairs = _candidates(state, day)
-    units = {}                                    # slot key -> [benefit, [(dep, pkg, ver)]]
-    for dep, pkg, before, masked, start in pairs:
-        best = float(masked.min())
-        idx = int(np.flatnonzero(masked == best)[-1])   # ties: newest
-        ver = state.releases[pkg][start + idx]
-        unit = units.setdefault(_slot_key(dep.id, pkg, ver), [0, []])
+    p = _Planner(state, day, slots)
+    orders = [_version_order(masked) for _dep, _pkg, _before, masked, _start in pairs]
+    _ranked(p, pairs, orders)
+    _joins(p, pairs, orders)
+    _complete(p, pairs, orders)
+    if p.build.used < slots:
+        _preventive(p)
+    return [{"deployment_id": d, "ecosystem": pkg[0], "package": pkg[1],
+             "version": state.release_text[pkg][v]} for d, pkg, v in p.build.upgrades()]
+
+
+def _ranked(p, pairs, orders):
+    """Stage-2 order: each pair's best version, grouped by slot, ranked by the
+    weight the slot removes; each pair is placed with the upgrades it forces."""
+    state = p.state
+    units = {}                                    # slot key -> [benefit, [(pair, order)]]
+    for pair, order in zip(pairs, orders):
+        dep, pkg, before, masked, start = pair
+        best = float(masked[order[0]])
+        ver = state.releases[pkg][start + int(order[0])]
+        unit = units.setdefault(_slot_key(dep.id, pkg, ver), [0, [], []])
         unit[0] += dep.criticality * (before - int(round(best)))
-        unit[1].append((dep.id, pkg, ver))
-    ranked = sorted(units.values(), key=lambda u: (-u[0], min(u[1])))
-    chosen = []
-    used = 0
-    for benefit, members in ranked:
-        if used == slots:
+        unit[1].append((pair, order))
+        unit[2].append((dep.id, pkg, ver))
+    ranked = sorted(units.values(), key=lambda u: (-u[0], min(u[2])))
+    for _benefit, members, _ in ranked:
+        if p.build.used >= p.slots:
             break
-        used += 1
-        chosen.extend(members)
-    taken = {(d, p) for d, p, _ in chosen}
-    chosen.extend(_joins(state, pairs, chosen, taken))
-    if used < slots:
-        chosen.extend(_preventive(state, day, taken, slots - used))
-    chosen.sort(key=lambda c: (c[0], c[1]))
-    return [{"deployment_id": d, "ecosystem": p[0], "package": p[1],
-             "version": state.release_text[p][v]} for d, p, v in chosen]
+        for (dep, pkg, _before, _masked, start), order in members:
+            if p.build.taken(dep.id, pkg):
+                continue
+            rel = state.releases[pkg]
+            versions = [rel[start + int(i)] for i in order[:TRY_VERSIONS]]
+            p.place(dep, pkg, versions, p.slots - p.build.used, PLACE_NODES)
 
 
-def _joins(state, pairs, chosen, taken):
+def _joins(p, pairs, orders):
     """Pairs left out that can join a version already in the plan (no extra slot),
     when that version is allowed for them and removes weight."""
     in_plan = {}
-    for _, pkg, ver in chosen:
-        if pkg[0] != "plain":
-            in_plan.setdefault(pkg, set()).add(ver)
-    out = []
-    for dep, pkg, before, masked, start in pairs:
-        if (dep.id, pkg) in taken or pkg not in in_plan:
+    for pkg, ver in p.build.units:
+        in_plan.setdefault(pkg, set()).add(ver)
+    for (dep, pkg, before, masked, start), _order in zip(pairs, orders):
+        if p.build.taken(dep.id, pkg) or pkg not in in_plan:
             continue
-        rel = state.releases[pkg]
+        rel = p.state.releases[pkg]
         best = None
-        for ver in in_plan[pkg]:
+        for ver in sorted(in_plan[pkg]):
             j = bisect_left(rel, ver) - start
             if 0 <= j < len(masked) and masked[j] < np.inf:
                 gain = before - float(masked[j])
                 if gain > 0 and (best is None or gain > best[0]):
                     best = (gain, ver)
         if best is not None:
-            out.append((dep.id, pkg, best[1]))
-            taken.add((dep.id, pkg))
-    return out
+            p.place(dep, pkg, [best[1]], 0, PLACE_NODES)
 
 
-def _preventive(state, day, taken, spare):
-    """Up to `spare` slots of upgrades, for (deployment in window and not frozen,
-    package it runs) pairs not in `taken`, to the package's newest unyanked release
-    when it is newer than the one run and no advisory holds it. Ranked by
+def _complete(p, pairs, orders):
+    """Rule 4 (P3): while slots are left, every (deployment in window, package with
+    an open exposure some allowed version closes) not yet upgraded is searched for
+    any allowed set that closes one. A pair found without such a set stays without
+    one when more upgrades are added (DECISIONS.md), so one pass is enough."""
+    build = p.build
+    build.nodes, build.limit = 0, COMPLETE_NODES
+    try:
+        for (dep, pkg, _before, _masked, start), order in zip(pairs, orders):
+            room = p.slots - build.used
+            if room <= 0:
+                return
+            if build.taken(dep.id, pkg):
+                continue
+            s = p.search_for(dep)
+            rel = p.state.releases[pkg]
+            versions = s.distinct(pkg, (rel[start + int(i)] for i in order), s.fixed)
+            got = s.find(pkg, versions, room)
+            if got is not None:
+                p.add(dep, got)
+    except Exhausted:
+        return   # see DECISIONS.md "Rule 4": the plan is still allowed by rule 3
+
+
+def _preventive(p):
+    """Spare slots: for (deployment in window and not frozen, package it runs) pairs
+    not yet upgraded, the package's newest unyanked release when it is newer than
+    the one run, no advisory holds it, and rule 3 allows it alone. Ranked by
     criticality x (advisories known on the package + 1) x days to the deployment's
     next window, summed over the upgrades sharing a slot; ties by the first member."""
+    state, day, build = p.state, p.day, p.build
     weekday = day % 7
     units = {}
     for dep_id in state.dep_order:
@@ -253,7 +335,7 @@ def _preventive(state, day, taken, spare):
             continue
         gap = _next_gap(dep, day)
         for pkg, cur in dep.packages.items():
-            if (dep_id, pkg) in taken:
+            if build.taken(dep_id, pkg):
                 continue
             target = _newest_unyanked(state, pkg)
             if target is None or target <= cur or state.advisories_holding(pkg, target):
@@ -263,10 +345,17 @@ def _preventive(state, day, taken, spare):
             unit[0] += score
             unit[1].append((dep_id, pkg, target))
     ranked = sorted(units.values(), key=lambda u: (-u[0], min(u[1])))
-    out = []
-    for _, members in ranked[:spare]:
-        out.extend(members)
-    return out
+    for _, members in ranked:
+        for dep_id, pkg, target in members:
+            if build.taken(dep_id, pkg) or build.cost({pkg: target}) > p.slots - build.used:
+                continue
+            s = p.search_for(state.deployments[dep_id])
+            trial = dict(s.fixed)
+            trial[pkg] = target
+            if s.violation(trial) is None:
+                p.add(state.deployments[dep_id], {pkg: target})
+        if build.used >= p.slots:
+            break
 
 
 def _newest_unyanked(state, pkg):

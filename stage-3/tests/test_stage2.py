@@ -23,7 +23,7 @@ def test_ecosystem_is_part_of_the_package(c):
     r = rel(c, "libz", "2.0", "heron")
     assert r.status_code == 201
     assert r.json() == {"release": {"ecosystem": "heron", "package": "libz", "version": "2.0",
-                                    "day": 0}}
+                                    "day": 0, "requires": []}}
     assert rel(c, "libz", "2.0.0", "crane").status_code == 201
     assert rel(c, "libz", "2.0.0").json()["release"]["ecosystem"] == "plain"
     for bad in (None, "", "Heron", " heron", 1):

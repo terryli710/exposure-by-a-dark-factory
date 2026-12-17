@@ -156,25 +156,49 @@ def _caller(st, headers):
     return st.tokens[token]
 
 
-def _read(st, name, pid, caller, kind, query):
-    if name == "get_advisory":
-        return 200, {"advisory": st.advisories[pid].to_json()}, None
-    if name == "get_deployment":
-        return 200, {"deployment": st.deployments[pid].to_json()}, None
-    if name == "summary":
-        return 200, st.summary(), None
-    # exposures
+def _query(query, names):
+    """The given query parameters, each once and non-empty (R10); others are ignored."""
     try:
         params = parse_qs(query, keep_blank_values=True)
     except Exception:
         fail(422, "validation_failed", "query string could not be read")
     one = {}
-    for k in ("deployment_id", "limit", "after", "ecosystem"):
+    for k in names:
         if k in params:
             vals = params[k]
             if len(vals) != 1 or vals[0] == "":
                 fail(422, "validation_failed", f"{k} must be given once and non-empty")
             one[k] = vals[0]
+    return one
+
+
+def _as_of(st, one):
+    """Stage 3 "Reading the past" (P4, P6): a day from the floor to the highest
+    accepted day, written as a canonical decimal; None when not given."""
+    if "as_of" not in one:
+        return None
+    text = one["as_of"]
+    if not re.fullmatch(r"0|[1-9][0-9]*", text) or len(text) > 400:
+        fail(422, "validation_failed", "as_of must be a day up to the highest accepted day")
+    day = int(text)
+    if day > st.max_day:
+        fail(422, "validation_failed", "as_of must be a day up to the highest accepted day")
+    if day < st.floor:
+        fail(422, "validation_failed",
+             f"as_of must be at least {st.floor}: earlier days came from an imported document")
+    return day
+
+
+def _read(st, name, pid, caller, kind, query):
+    if name == "get_advisory":
+        return 200, {"advisory": st.advisories[pid].to_json()}, None
+    if name == "get_deployment":
+        as_of = _as_of(st, _query(query, ("as_of",)))
+        return 200, {"deployment": st.deployments[pid].to_json(as_of)}, None
+    if name == "summary":
+        return 200, st.summary(_as_of(st, _query(query, ("as_of",)))), None
+    # exposures
+    one = _query(query, ("deployment_id", "limit", "after", "ecosystem", "as_of"))
     limit = 100
     if "limit" in one:
         if not re.fullmatch(r"[0-9]{1,6}", one["limit"]) or not 1 <= int(one["limit"]) <= 500:
@@ -189,6 +213,7 @@ def _read(st, name, pid, caller, kind, query):
         if len(pieces) != 2 or not all(v.is_ident(p) for p in pieces):
             fail(422, "validation_failed", "after must be <deployment_id>/<advisory_id>")
         after = (pieces[0], pieces[1])
+    as_of = _as_of(st, one)
     if "deployment_id" in one:
         dep = st.deployments.get(one["deployment_id"])
         if dep is None or (kind == "team" and dep.team_id != caller[5:]):
@@ -199,7 +224,7 @@ def _read(st, name, pid, caller, kind, query):
         dep_ids = [d for d in st.dep_order if st.deployments[d].team_id == team]
     else:
         dep_ids = st.dep_order
-    items, more = st.list_exposures(dep_ids, after, limit, ecosystem)
+    items, more = st.list_exposures(dep_ids, after, limit, ecosystem, as_of)
     return 200, {"exposures": items, "has_more": more}, None
 
 

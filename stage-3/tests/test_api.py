@@ -124,7 +124,7 @@ def test_releases_and_stale(c):
     r = post(c, "/releases", {"package": "libz", "version": "1.2.0", "day": 5}, "tok-feed")
     assert r.status_code == 201
     assert r.json() == {"release": {"ecosystem": "plain", "package": "libz",
-                                    "version": "1.2.0", "day": 5}}
+                                    "version": "1.2.0", "day": 5, "requires": []}}
     r = post(c, "/releases", {"package": "libz", "version": "1.2.0", "day": 5}, "tok-feed")
     assert r.status_code == 409 and code(r) == "already_released"
     r = post(c, "/releases", {"package": "libz", "version": "1.3.0", "day": 4}, "tok-feed")
@@ -151,7 +151,7 @@ def test_exposure_lifecycle(c):
     assert r.json()["advisory"]["exploited_day"] is None
     ex = get(c, "/exposures", "tok-ops").json()
     assert ex["exposures"] == [{"deployment_id": "d1", "advisory_id": "A1", "ecosystem": "plain", "package": "libz",
-                                "version": "1.0.0", "opened_day": 5, "fix_by": 35,
+                                "version": "1.0.0", "via": ["libz"], "opened_day": 5, "fix_by": 35,
                                 "exploited": False, "overdue": False}]
     # version change inside range keeps exposure
     post(c, "/deployments/d1/scans", {"day": 6, "packages": [

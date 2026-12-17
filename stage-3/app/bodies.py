@@ -72,11 +72,38 @@ def _package(body):
     return (v.ecosystem(body), v.package(body["package"]))
 
 
+MAX_REQUIRES = 10
+
+
 def release(body):
-    v.obj(body, ("package", "version", "day"), ("ecosystem",))
+    v.obj(body, ("package", "version", "day"), ("ecosystem", "requires"))
     pkg = _package(body)
     key, text = v.version(pkg[0], body["version"])
-    return {"package": pkg, "version": key, "text": text, "day": v.day(body["day"])}
+    requires, raw = _requires(pkg, body.get("requires", []))
+    return {"package": pkg, "version": key, "text": text, "day": v.day(body["day"]),
+            "requires": requires, "raw_requires": raw}
+
+
+def _requires(pkg, value):
+    """Stage 3 "Requirements" (rulings P8): up to 10 entries, each exactly `package`
+    (another package of the release's ecosystem, at most once) and `range` (§3, in
+    the ecosystem's order). Returns (parsed tuple, entries as the record shows them)."""
+    if not isinstance(value, list) or len(value) > MAX_REQUIRES:
+        raise v.Invalid("requires must be a list of at most 10 requirements")
+    parsed, raw, named = [], [], set()
+    for entry in value:
+        v.obj(entry, ("package", "range"))
+        name = v.package(entry["package"])
+        if name == pkg[1]:
+            raise v.Invalid("a release cannot require its own package")
+        if name in named:
+            raise v.Invalid("a requirement names a package at most once per release")
+        named.add(name)
+        rng = v.ranges(pkg[0], [entry["range"]])[0]
+        parsed.append(((pkg[0], name), rng))
+        raw.append({"package": name, "range": {"introduced": entry["range"]["introduced"],
+                                               "fixed": entry["range"]["fixed"]}})
+    return tuple(parsed), raw
 
 
 def yank(body):

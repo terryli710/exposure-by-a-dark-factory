@@ -1,6 +1,6 @@
 """Fill a running Exposure service with a realistic example, through the public API.
 
-    python3 stage-2/seed_example.py http://localhost:8080
+    python3 stage-3/seed_example.py http://localhost:8080
 
 It REPLACES all state (POST /_test/reset), then plays 40 days of a mid-size
 fleet: 4 teams, 12 deployments, packages in all four ecosystems, advisories

@@ -32,20 +32,26 @@ def error(code, message=None):
     return {"error": {"code": code, "message": message or code.replace("_", " ")}}
 
 
-def strip_ecosystem(value):
-    """A response as the stage-1 service wrote it: no `ecosystem` keys (all plain)."""
+# Keys a response of an earlier stage's service did not have, by LEGACY level:
+# 1 = stage-1 (no ecosystems, no requirements), 2 = stage-2 (no requirements).
+_NEWER_KEYS = {1: ("ecosystem", "requires"), 2: ("requires",)}
+
+
+def old_shape(value, drop):
+    """A response as an earlier stage's service wrote it: without the keys in `drop`."""
     if isinstance(value, dict):
-        return {k: strip_ecosystem(x) for k, x in value.items() if k != "ecosystem"}
+        return {k: old_shape(x, drop) for k, x in value.items() if k not in drop}
     if isinstance(value, list):
-        return [strip_ecosystem(x) for x in value]
+        return [old_shape(x, drop) for x in value]
     return value
 
 
-def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, legacy=False):
+def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, legacy=0):
     """Return (status, response text, log entry or None).
 
-    legacy: the request was completed by a stage-1 service (imported export), so
-    its remembered response is kept as that service wrote it (stage 2 "Upgrades")."""
+    legacy: 1 or 2 when the request was completed by the stage-1 or stage-2 service
+    (imported export), so its remembered response is kept as that service wrote it
+    (stage 2 and stage 3 "Upgrades"); 0 otherwise."""
     st.summary_cache = None   # any write may change the summary
     canon = dumps(body)
     seen = st.idem.get((caller, key))
@@ -64,25 +70,25 @@ def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, l
             st.max_day = args["day"]
     if op == "plan" and status == 201:
         upgrades = resp["plan"]["upgrades"]
-    text = json.dumps(strip_ecosystem(resp) if legacy else resp)
+    text = json.dumps(old_shape(resp, _NEWER_KEYS[legacy]) if legacy else resp)
     st.idem[(caller, key)] = (method, path, canon, status, text)
     entry = {"c": caller, "m": method, "p": path, "k": key, "b": body, "o": op, "i": pid}
     if op == "plan" and status == 201:
         entry["r"] = upgrades
     if legacy:
-        entry[LEGACY] = 1
+        entry[LEGACY] = legacy
     return status, text, entry
 
 
 def rebuild(lines):
     """Replay a log (list of JSON lines) into a fresh State."""
-    base = json.loads(lines[0])["base"]
-    st = State(base)
+    head = json.loads(lines[0])
+    st = State(head["base"], head.get("floor", 0))
     for line in lines[1:]:
         e = json.loads(line)
         args = OPS[e["o"]][0](e["b"])
         execute(st, e["c"], e["m"], e["p"], e["k"], e["b"], e["o"], e["i"], args, e.get("r"),
-                bool(e.get(LEGACY)))
+                e.get(LEGACY, 0))
     return st
 
 
@@ -131,13 +137,21 @@ class Service:
 
     def import_doc(self, doc):
         """Return True when imported; False when the document is not ours."""
-        lines = verify_export(doc)
-        if lines is None:
+        verified = verify_export(doc)
+        if verified is None:
             return False
+        lines, earlier_stage = verified
         try:
             st = rebuild(lines)
         except Exception:
             return False
+        if earlier_stage:
+            # stage 3 "Upgrades": no history came with the document, so `as_of` must be
+            # at least the highest day it records (ruling P6, stage-1 documents alike).
+            st.floor = st.max_day
+            head = json.loads(lines[0])
+            head["floor"] = st.floor
+            lines = [dumps(head)] + lines[1:]
         self.log.replace(lines)
         self.state = st
         return True

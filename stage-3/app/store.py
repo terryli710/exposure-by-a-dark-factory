@@ -10,12 +10,14 @@ import hmac
 import json
 import os
 
-EXPORT_FORMAT = "exposure-export-2"
-_SECRET = b"exposure-s2-log"
-# Documents exported by the stage-1 service (accepted folder stage-1/): same layout,
-# its own format name and digest key. Their request lines are marked LEGACY on import.
-STAGE1_FORMAT = "exposure-export-1"
-_STAGE1_SECRET = b"exposure-s1-log"
+EXPORT_FORMAT = "exposure-export-3"
+_SECRET = b"exposure-s3-log"
+# Documents exported by the stage-1 and stage-2 services (accepted folders stage-1/ and
+# stage-2/): same layout, each with its own format name and digest key. On import their
+# request lines are marked LEGACY with the stage that answered them (1 or 2), unless a
+# stage-2 document already marks a line as answered by stage 1.
+EARLIER_FORMATS = {"exposure-export-1": (b"exposure-s1-log", 1),
+                   "exposure-export-2": (b"exposure-s2-log", 2)}
 LEGACY = "l"
 
 
@@ -115,24 +117,28 @@ def _digest_ok(lines, secret, digest):
 
 
 def verify_export(doc):
-    """Return the log lines of a document this service or the stage-1 service
-    exported, else None. Stage-1 request lines come back marked LEGACY."""
+    """Return (log lines, from an earlier stage) of a document this service or the
+    stage-1 or stage-2 service exported, else None. Request lines of earlier
+    stages come back marked LEGACY with the stage that answered them."""
     if not isinstance(doc, dict) or set(doc) != {"format", "digest", "lines"}:
         return None
     fmt, digest, lines = doc["format"], doc["digest"], doc["lines"]
-    if not isinstance(digest, str) or not isinstance(lines, list) or not lines:
+    if not isinstance(fmt, str) or not isinstance(digest, str):
+        return None
+    if not isinstance(lines, list) or not lines:
         return None
     if fmt == EXPORT_FORMAT:
-        return lines if _digest_ok(lines, _SECRET, digest) else None
-    if fmt == STAGE1_FORMAT:
-        if not _digest_ok(lines, _STAGE1_SECRET, digest):
+        return (lines, False) if _digest_ok(lines, _SECRET, digest) else None
+    if fmt not in EARLIER_FORMATS:
+        return None
+    secret, level = EARLIER_FORMATS[fmt]
+    if not _digest_ok(lines, secret, digest):
+        return None
+    out = [lines[0]]
+    for line in lines[1:]:
+        entry = json.loads(line)
+        if not isinstance(entry, dict):
             return None
-        out = [lines[0]]
-        for line in lines[1:]:
-            entry = json.loads(line)
-            if not isinstance(entry, dict):
-                return None
-            entry[LEGACY] = 1
-            out.append(dumps(entry))
-        return out
-    return None
+        entry[LEGACY] = entry.get(LEGACY, level)
+        out.append(dumps(entry))
+    return out, True
