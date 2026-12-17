@@ -548,8 +548,8 @@ class State:
                         exploited += 1
                         w *= 10
                     risk += w
-            if as_of is None:
-                continue
+            if as_of is None or not self.adv_list:
+                continue      # no advisory yet: nothing has closed
             rows = self.closed[dep_id].open_at(xi)
             if rows is None or not len(rows):
                 continue

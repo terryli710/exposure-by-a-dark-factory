@@ -441,3 +441,17 @@ def test_days_beyond_64_bits_close_and_read_back(c):
     assert c.post("/_test/import", content=json.dumps(json.loads(doc), indent=1)
                   ).status_code == 204
     assert reads() == got
+
+
+def test_as_of_before_any_advisory(c):
+    """Regression (auditor on 14ac806): /summary with as_of below the highest day, when no
+    advisory exists yet, answered 500."""
+    rel(c, "p", "1.0.0")
+    assert scan(c, "d1", [("p", "1.0.0")], day=7).status_code == 200
+    for x in (0, 3, 7):
+        r = get(c, "/summary", "tok-ops", as_of=str(x))
+        assert r.status_code == 200, r.text
+        assert r.json() == {"day": x, "open_exposures": 0, "overdue": 0, "exploited_open": 0,
+                            "risk": 0}
+        assert get(c, "/exposures", "tok-ops", as_of=str(x)).json()["exposures"] == []
+        assert get(c, "/deployments/d1", "tok-ops", as_of=str(x)).status_code == 200
