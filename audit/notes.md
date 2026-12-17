@@ -17,3 +17,10 @@ ACCEPT, no known limits. Verdict audit/verdicts/stage-2-05f0c74fe50a865fd66a8101
 Findings: (1) rule-4 deadline gap: trap3.py URL 1 30 -> plan 0.55 s, 0 upgrades, zzz set missed; with COMPLETE_SECONDS=20 still not found (20 s plan) so cause is the exponential completion search, not the deadline value. Random full-size (fullsize3 seed 7) no mismatch, plan max 0.108 s. (2) day >= 2^31 closing scan -> 500 (confirmed, same as tester F1).
 Passed: oracle3 seeds 1,2 restarts; r34 4 ecosystems; ex3; edges4 0 fails; rt3a/rt3b stage-2 import floor (422 <5, 200 at 5), replays equal; kill3 x5; fullsize3 seed7 all equal (scan max 3.0 s once after restart at day 120 while my 20s-deadline probe ran concurrently: load-only note, rerun alone needed); dashboard unchanged vs stage 2 (screens in audit/screens/stage-3).
 Obligations in audit/stage-3.md still unmarked. Wait for next offer; then repeat touched obligations + trap3 + 2^31 + fullsize3.
+
+## Stage 3, 14ac806 (second offer 02:11): judging started. rev9/stage-3 = archive; image auditor-s3d.
+Order: F1 (2^31 closing scan, as_of/overdue/export/import huge days), F2 (trap3 1 30, 20s probe analog = lower net in copy), then oracle3/r34/ex3/edges4/rt3b/kill3/fullsize3, scan-behind-plan latency, export quiet rerun, dashboard main task both widths (dashboard.py check vs stage-2), mark audit/stage-3.md, verdict.
+
+## 14ac806 verdict state (02:21)
+REJECT. Findings: (1) summary as_of 500 without advisory (state.py xi; edges4.py; msg 8d216025 sent), (2) rule 4 net on planted random CSP (csp4.py; msg_i1 sent; lead counts it as 2nd against-code; I agree, random full-size does not trigger). F1/F2 traps fixed, oracle3/r34/ex3/edges4/rt3b/kill3/dashboard match. Scan behind plan 0.636 s (note).
+Done: audit/stage-3.md marked (60,82,83,85 pending full3_14.out; 49,50,59,63,79 FAIL). Verdict file written with FULLSIZE_PLACEHOLDER to replace once full3_14.out ends (container auditor-s3b 18401). Then: rm containers, copy notes, git add audit, commit, send verdict to lead+tester, settle a3bca39d-a253-4b3f-b938-b80283af9ff4 and 554bb454-27ee-4422-a67c-b741c0defeda with jam_no_reply. Next offer ~03:00, stage ends 03:42.
