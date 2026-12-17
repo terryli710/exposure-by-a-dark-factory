@@ -115,6 +115,7 @@ class State:
         self.released = set()      # (package, version tuple)
         self.advisories = {}       # advisory_id -> Advisory
         self.adv_by_pkg = {}       # package -> [advisory ids]
+        self.hits = {}             # package -> {version -> [advisory ids whose ranges hold it]}
         self.open = {d: {} for d in self.deployments}  # dep -> {package -> {adv_id -> Exposure}}
         self.plans = {}            # day -> plan json
         self.idem = {}             # (caller, key) -> (method, path, canon body, status, body)
@@ -159,6 +160,9 @@ class State:
                        args["raw_ranges"], args["severity"], args["likelihood"], day)
         self.advisories[adv.id] = adv
         self.adv_by_pkg.setdefault(adv.package, []).append(adv.id)
+        for v, ids in self.hits.get(adv.package, {}).items():
+            if contains(adv.ranges, v):
+                ids.append(adv.id)
         for dep_id, dep in self.deployments.items():
             v = dep.packages.get(adv.package)
             if v is not None and contains(adv.ranges, v):
@@ -188,16 +192,16 @@ class State:
             if ver is None:
                 open_dep.pop(pkg, None)
                 continue
+            if dep.packages.get(pkg) == ver:
+                continue  # same version: its open exposures are already exactly right
             nxt = {}
-            for adv_id in self.adv_by_pkg.get(pkg, ()):
-                adv = self.advisories[adv_id]
-                if contains(adv.ranges, ver):
-                    exp = current.get(adv_id)
-                    if exp is None:
-                        exp = Exposure(ver, day, fix_by_for(day, adv.severity))
-                    else:
-                        exp.version = ver
-                    nxt[adv_id] = exp
+            for adv_id in self.advisories_holding(pkg, ver):
+                exp = current.get(adv_id)
+                if exp is None:
+                    exp = Exposure(ver, day, fix_by_for(day, self.advisories[adv_id].severity))
+                else:
+                    exp.version = ver
+                nxt[adv_id] = exp
             if nxt:
                 open_dep[pkg] = nxt
             else:
@@ -205,6 +209,15 @@ class State:
         dep.packages = dict(new)
         dep.last_scan_day = day
         return 200, {"deployment": dep.to_json()}
+
+    def advisories_holding(self, pkg, ver):
+        """Ids of the advisories of pkg whose ranges hold ver (cached per version)."""
+        by_ver = self.hits.setdefault(pkg, {})
+        ids = by_ver.get(ver)
+        if ids is None:
+            ids = by_ver[ver] = [a for a in self.adv_by_pkg.get(pkg, ())
+                                 if contains(self.advisories[a].ranges, ver)]
+        return ids
 
     def change(self, dep_id, args):
         dep = self.deployments[dep_id]
