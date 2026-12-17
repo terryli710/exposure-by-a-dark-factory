@@ -124,6 +124,15 @@ With a test: 97 (1–62, 64–95, 98–100). Without a test: 3. The digest is un
 - After a stage-3 import, the 14-day window never reaches below the document's highest day: a scan at H−1 is 409 even when the highest day is H+5.
 - A stage-4 export of a service that imported a stage-3 document keeps both floors through export, reset and import.
 
+## Amendment 1 (05:06, after running the suite on 4be71fa; code behaviour seen, product code not read for it)
+
+Four tests carried mistakes of mine, which no earlier build could show because stage 3 refused these routes. One assertion went beyond the text.
+- test_late::test_late_scan_before_an_amendment_uses_old_ranges, test_late::test_late_scan_keeps_section_8 and test_accept::test_refusals_and_order sent a set-up release dated day 0 after a higher day had been accepted. A 409 stale_time is the right answer (§3), so the set-up release is now dated on the current day.
+- test_accept::test_accepted_until_overdue_and_weight read `known` with the ops token and expected only d1. d3 is open there too, so the read now uses the t1 token, as the as_of read above it does.
+- test_known::test_known_limits_and_order expected 404 for `deployment_id=NOPE` combined with a bad `known`. No sentence orders an unknown deployment in a *query* parameter against a 422 parameter. Stage-1 §4 orders path ids only, and the accepted c609a23 also answers 422. The assertion is removed, which leaves a note only.
+
+New digest: `ac1030057b35b15ef9ef7e46f3d802f88404158b45f91f09bdde97c98574e355`. Tests: 871, unchanged. The obligation map is unchanged.
+
 ## Unclear sentences
 
 - None open. The `since` / `as_of` question (obligation 26) is settled by ruling S14.
