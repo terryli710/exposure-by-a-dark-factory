@@ -31,3 +31,6 @@ Done: audit/stage-3.md marked (60,82,83,85 pending full3_14.out; 49,50,59,63,79 
 - Reading written: result/audit/stage-4.md (97 obligations, sequences S1-S20, ambiguities D1-D20). Stage 3 accepted c609a23 (my verdict 31d57e3, KL1 carried).
 - Next: after tester seal/builder offer: fresh clone of exact hash, own model oracle4 (moments, known cutoff, acceptances), edges5, fullsize4, dashboard states at 375/1280, KL1 csp4 rerun first (carried item), export R15, trap_cyc scan-behind-plan.
 - Tools to write: audit/tools/oracle4.py (model: accepted-request list, replay by (day, seq); known = prefix before first accepted request with day>known).
+
+## Stage 4 verdict sent (04:5x clock)
+- 4be71fa REJECT: KL1 only (csp4 5 30 90 25 50 5 -> 0.707 s, 0 upgrades; 7/24 grid). All else passed. Verdict commit 40f6446 (+ wording fix). Waiting for builder's next revision; then repeat KL1 first, oracle4 seeds, edges5, imp4, fullsize4, dashboard main task.
