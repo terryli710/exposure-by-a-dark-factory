@@ -12,3 +12,8 @@ ACCEPT, no known limits. Verdict audit/verdicts/stage-2-05f0c74fe50a865fd66a8101
 - Still to build once a revision exists: stage-2 export import with floor test, stage-3 export round trip, fullsize3 (history+requirements at full volume), brute-force small-case rule 3/4 (oracle3 does it per plan), dashboard re-walk, N1/N2 timings.
 - Waiting for: builder's stage-3 offer hash from lead.
 - audit/tools/fullsize3.py written (oracle3-based; releases carry up to 10 requires; rule 4 'single' mode sound but incomplete at full size; env RULE4=all for exact). Not run yet. Run: PY=/Users/Shared/dark-factory/workspace/starfield-buildathon-2026/.venv/bin/python; $PY audit/tools/fullsize3.py --url http://127.0.0.1:184xx --seed N
+
+## Stage 3, aa61f7b (judging called off by lead: tester rejected; PARTIAL sent, no verdict file)
+Findings: (1) rule-4 deadline gap: trap3.py URL 1 30 -> plan 0.55 s, 0 upgrades, zzz set missed; with COMPLETE_SECONDS=20 still not found (20 s plan) so cause is the exponential completion search, not the deadline value. Random full-size (fullsize3 seed 7) no mismatch, plan max 0.108 s. (2) day >= 2^31 closing scan -> 500 (confirmed, same as tester F1).
+Passed: oracle3 seeds 1,2 restarts; r34 4 ecosystems; ex3; edges4 0 fails; rt3a/rt3b stage-2 import floor (422 <5, 200 at 5), replays equal; kill3 x5; fullsize3 seed7 all equal (scan max 3.0 s once after restart at day 120 while my 20s-deadline probe ran concurrently: load-only note, rerun alone needed); dashboard unchanged vs stage 2 (screens in audit/screens/stage-3).
+Obligations in audit/stage-3.md still unmarked. Wait for next offer; then repeat touched obligations + trap3 + 2^31 + fullsize3.
