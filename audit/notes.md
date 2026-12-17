@@ -11,3 +11,5 @@ fedf8af judged: REJECT (only finding: Bearer leniency vs R16, api.py:10). Notes 
 ## 9158280 judged: ACCEPT (R16 fixed; planner/summary-cache/500 path verified). Verdict committed. Containers removed. Next: wait for lead; if a later stage-1 revision, re-run oracle with restarts + edges auth + fullsize.
 
 ## bcbb4a1 judged: ACCEPT (preventive planner step rules 3/4 verified by oracle seeds 21-23 + fullsize 7,8; plan <= 71 ms at worst shape; pyc gone). Containers removed. Waiting for lead.
+
+## c7e3534 judged: ACCEPT (app/ and Dockerfile identical to bcbb4a1; RUN.md test commands work by hand: 14 passed + 3 in-image). Containers removed. Waiting for lead.
