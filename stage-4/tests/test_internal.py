@@ -55,6 +55,20 @@ class FaultTests(unittest.TestCase):
                          {"package": "libz", "version": "1.1.0", "day": 5}, key="b")
         self.assertEqual(status, 201)
 
+    def test_reset_lets_the_old_state_go(self):
+        # regression (tester's memory note on 4be71fa): after a reset nothing keeps the old
+        # state, its late-scan snapshots or its views alive
+        import gc
+        import weakref
+        for k, d in enumerate((3, 5, 7)):
+            call(self.svc, "POST", "/releases", {"package": "libz", "version": f"1.{k}.0", "day": d},
+                 key=f"r{k}")
+        call(self.svc, "GET", "/summary", tok="tok-ops")
+        old = weakref.ref(self.svc.state)
+        self.svc.reset(RESET)
+        gc.collect()
+        self.assertIsNone(old())
+
     def test_fault_in_a_read_is_500(self):
         from app import reads
         original = reads.summary

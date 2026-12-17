@@ -3,6 +3,8 @@
 `execute` runs steps 5-7 of the §4 check order (repeated key, stale_time, state)
 for one validated mutating request. Live requests and log replay both use it.
 """
+import ctypes
+import gc
 import hashlib
 import json
 import os
@@ -148,6 +150,16 @@ def rebuild(lines):
     return st
 
 
+
+def _release():
+    """Collect what the dropped state left and give the free heap back to the system,
+    so a reset or an import after a large state does not stack on top of it."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
 class Service:
     def __init__(self, data_dir):
         self.lock = threading.Lock()
@@ -184,6 +196,10 @@ class Service:
         return status, text
 
     def reset(self, body):
+        # Let the old state, with its late-scan snapshots and views, go before the new
+        # one is built, and hand the freed memory back (tester's memory note on 4be71fa).
+        self.state = None
+        _release()
         st = State(body)
         self.log.replace([dumps({"base": body})])
         self.state = st
@@ -200,6 +216,7 @@ class Service:
         # Let the old state go first: two full states at once may not fit the memory.
         # If the document cannot be replayed, the old state comes back from the log.
         self.state = None
+        _release()
         try:
             st = rebuild(lines)
         except Exception:
@@ -218,4 +235,5 @@ class Service:
             lines = [dumps(head)] + lines[1:]
         self.log.replace(lines)
         self.state = st
+        _release()
         return True
