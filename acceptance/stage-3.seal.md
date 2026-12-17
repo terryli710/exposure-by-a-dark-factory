@@ -1,8 +1,8 @@
 # Stage-3 acceptance suite — seal
 
-- Suite: `tester/stage-3/` (stage-1 and stage-2 tests stay in force, adapted to records with `requires` and `via`), 698 tests; 117 of them are new for stage 3: test_requires 58, test_asof 49, test_upgrade3 8, test_scale3 2, and 1 in test_restart.
+- Suite: `tester/stage-3/` (stage-1 and stage-2 tests stay in force, adapted to records with `requires` and `via`), 701 tests; 120 of them are new for stage 3: test_requires 61, test_asof 49, test_upgrade3 8, test_scale3 2, and 1 in test_restart.
 - Digest (SHA-256 of the file list):
-  `39e3da1d4c1b88f49cd826cf75ed400daa5eaf35f489e6805624581a35cd6efa`
+  `bc8d11d8e63dda37745f47790cfb39d90607e8708761008fbd408f1011836efc`
   computed with `cd stage-3 && find . -type f -not -path "*/__pycache__/*" -not -path "*/.claude/*" | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`
 - Run: `run.sh <stage-folder>`. Group A runs the functional tests and the dashboard; group B runs restart and full size (scale, scale2, scale3). The suite has a 600 s watchdog.
 - Written from stage-3.md, rulings P1–P11 and the auditor's reading at 8d7cdd3. No code had been seen. I had not opened test/world_3.py or held.py.
@@ -23,7 +23,7 @@ Short names used below:
 | 1 | R test_release_record_shows_requires |
 | 2 | R test_release_record_shows_requires (10 accepted), test_bad_requires_is_422[eleven] |
 | 3 | R test_bad_requires_is_422[null, object, string, number] |
-| 4 | R test_bad_requires_is_422[no-package, no-range, entry-not-object]. Extra keys inside an entry are **not tested** (P8: not a rejection ground) |
+| 4 | R test_bad_requires_is_422[no-package, no-range, entry-not-object, entry-ecosystem-key, entry-version-key, entry-extra-key] (P8 corrected) |
 | 5 | R test_bad_requires_is_422[bad-name, empty-name, name-65, name-not-string] |
 | 6 | R test_requirement_is_on_the_own_ecosystem, test_via_stays_within_an_ecosystem |
 | 7 | R test_bad_requires_is_422[self] |
@@ -85,14 +85,20 @@ Short names used below:
 | 115 | the whole stage-1/2 suite, kept, with records adapted for `requires` and `via` |
 
 **Totals.** Of the 116 obligations:
-- 108 have tests.
+- 109 have tests.
 - 8 have none: 54 and 108 (nothing to test); 105–107 (quality); 109–112 (measured or noted at the verdict, not in the suite).
-- 2 are covered only in part: 4 (extra keys in an entry, per P8) and 102 (stage-1 floor, per P6).
+- 1 is covered only in part: 102 (stage-1 floor, per P6).
 
 ## Rules my suite tests that the reading does not list
 - A release published after a deployment's scan changes `via` from that day on. As of an earlier day, the running version had no release and required nothing: A test_past_via_uses_releases_published_by_then.
 - §2 restart in the middle of work, with requirements and history: RS.
 
 ## Sentences I found unclear
-- §4 says "a field that is not named for it is 422", but P8 calls unknown keys inside a requirement "not a rejection ground". I followed P8 and did not test them.
 - "package order" for `via` is taken as string order (§3 "Names"), as in the reading's C11.
+
+## Amendment 1 (00:29)
+- Lead corrected P8: any key in a requirement entry other than `package` and `range`, `ecosystem` included, is 422.
+- Added three cases to test_bad_requires_is_422: entry-ecosystem-key, entry-version-key and entry-extra-key.
+- New digest `bc8d11d8e63dda37745f47790cfb39d90607e8708761008fbd408f1011836efc`; 701 tests.
+- No product code had been seen.
+- Auditor's 117 is covered by A test_past_via_uses_releases_published_by_then, and 118 by RS (audit 1a33a03), as are both rules of P12.
