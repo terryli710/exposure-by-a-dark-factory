@@ -82,7 +82,7 @@ T=test_transfer, RND=test_random, RS=test_restart, C=test_concurrency, S=test_sc
 44. reset replaces → 204 — V::test_reset_clears_state, every fixture
 45. invalid reset → 422, nothing changes — V::test_reset_invalid_changes_nothing (25 variants), V::test_reset_malformed
 46. reset clears keys and token history — V::test_reset_clears_keys_and_token_history, V::test_reset_clears_state
-47. 401 cases — A::test_unauthenticated (7 header variants × 11 endpoints)
+47. 401 cases — A::test_unauthenticated (6 header variants × 11 endpoints); R16 exact scheme — A::test_bearer_exact (amendment 1)
 48. 403 matrix — A::test_caller_matrix (4 callers × 11 endpoints)
 49. other team → 404 — A::test_team_sees_only_own_deployment
 50. /tokens answer, no token repeated — A::test_new_team_token, A::test_new_role_token
@@ -180,3 +180,24 @@ observable from outside or n/a; 20 is covered by the isolated check command, and
   (atomic effect + key record). Lead may rule otherwise.
 - §13 "a document the service did not produce": only detectable for documents outside the service's format; the suite
   uses garbage, `{}`, `[]`, a reset body, a two-key reset-like document and a truncated export.
+
+## Amendment 1 (21:50 PST, after seeing code of fedf8afeafc305276d666dce682555992b01c0ff)
+
+**New digest: `b33c9d20aa5fdd424d58ef6cf0a1fd4674b75cf3977247e107640016c8fb0a96`** (461 cases, 93 functions; 127 obligations,
+120 with a test, unchanged). Code had been seen when this was written.
+
+| file | sha256 |
+|---|---|
+| lib.py | e4467689a6bb12375357b350c88d12788df0cb48cba5566e7680e8a8731289a9 |
+| test_auth.py | a3c553081271928d5661b178784882395ccc0404541864852dedd38802c8224d |
+
+(other files unchanged)
+
+1. Oracle fix (tester's error, not the revision's): the model did not raise the highest accepted day on a 201 plan
+   (§3 "The highest accepted `day` rises only with a `200` or `201` response"). Affected R::test_random_sequence_matches_model[4],
+   SC::test_full_size_random_180_days, SC::test_full_size_built_against_method (summary `day`).
+2. Client limitation: httpx refuses to send the header value `Bearer ` (trailing space); that variant moved from
+   A::test_unauthenticated to A::test_bearer_exact, which sends header values byte for byte.
+3. Added A::test_bearer_exact (obligation 47, ruling R16 "exactly `Bearer ` followed by the token; anything else → 401"):
+   `Bearer `, `Bearer`, `bearer <tok>`, `BEARER <tok>`, `Bearer  <tok>` (two spaces), `Bearer<TAB><tok>` → 401.
+   Leading/trailing whitespace variants are not tested (HTTP strips optional whitespace around field values).
