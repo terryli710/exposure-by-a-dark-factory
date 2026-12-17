@@ -5,8 +5,6 @@ replays requests through the same functions to rebuild the state.
 """
 from bisect import bisect_left
 
-from .validate import vstr
-
 
 class Refusal(Exception):
     def __init__(self, status, code, message=""):
@@ -34,15 +32,21 @@ def contains(ranges, v):
 
 
 class Deployment:
-    __slots__ = ("id", "team_id", "criticality", "windows", "packages", "last_scan_day")
+    __slots__ = ("id", "team_id", "criticality", "windows", "packages", "texts",
+                 "last_scan_day", "freezes")
 
     def __init__(self, dep_id, team_id, criticality, windows):
         self.id = dep_id
         self.team_id = team_id
         self.criticality = criticality
         self.windows = list(windows)
-        self.packages = {}  # package -> version tuple
+        self.packages = {}  # (ecosystem, package) -> version key
+        self.texts = {}     # (ecosystem, package) -> version text as the latest scan wrote it
         self.last_scan_day = None
+        self.freezes = []   # (from, until) days
+
+    def frozen(self, day):
+        return any(a <= day <= b for a, b in self.freezes)
 
     def to_json(self):
         return {
@@ -50,7 +54,7 @@ class Deployment:
             "team_id": self.team_id,
             "criticality": self.criticality,
             "windows": list(self.windows),
-            "packages": [{"package": p, "version": vstr(self.packages[p])}
+            "packages": [{"ecosystem": p[0], "package": p[1], "version": self.texts[p]}
                          for p in sorted(self.packages)],
             "last_scan_day": self.last_scan_day,
         }
@@ -73,7 +77,8 @@ class Advisory:
     def to_json(self):
         return {
             "advisory_id": self.id,
-            "package": self.package,
+            "ecosystem": self.package[0],
+            "package": self.package[1],
             "ranges": [{"introduced": r["introduced"], "fixed": r["fixed"]}
                        for r in self.raw_ranges],
             "severity": self.severity,
@@ -111,8 +116,9 @@ class State:
             self.deployments[d["deployment_id"]] = Deployment(
                 d["deployment_id"], d["team_id"], d["criticality"], d["windows"])
         self.dep_order = sorted(self.deployments)
-        self.releases = {}         # package -> sorted list of version tuples
-        self.released = set()      # (package, version tuple)
+        self.releases = {}         # (eco, package) -> sorted list of version keys
+        self.release_text = {}     # (eco, package) -> {version key -> text as released}
+        self.yanked = {}           # (eco, package) -> set of yanked version keys
         self.advisories = {}       # advisory_id -> Advisory
         self.adv_by_pkg = {}       # package -> [advisory ids]
         self.hits = {}             # package -> {version -> [advisory ids whose ranges hold it]}
@@ -146,12 +152,39 @@ class State:
     # ---- feed ----------------------------------------------------------------
     def add_release(self, args):
         pkg, ver = args["package"], args["version"]
-        if (pkg, ver) in self.released:
+        texts = self.release_text.setdefault(pkg, {})
+        if ver in texts:
             raise Refusal(409, "already_released", "release already published")
-        self.released.add((pkg, ver))
+        texts[ver] = args["text"]
         lst = self.releases.setdefault(pkg, [])
         lst.insert(bisect_left(lst, ver), ver)
-        return 201, {"release": {"package": pkg, "version": vstr(ver), "day": args["day"]}}
+        return 201, {"release": {"ecosystem": pkg[0], "package": pkg[1],
+                                 "version": args["text"], "day": args["day"]}}
+
+    def is_released(self, pkg, ver):
+        return ver in self.release_text.get(pkg, ())
+
+    def yank(self, args):
+        pkg, ver = args["package"], args["version"]
+        if not self.is_released(pkg, ver):
+            raise Refusal(409, "unknown_release", f"{pkg[0]} {pkg[1]} has no such release")
+        yanked = self.yanked.setdefault(pkg, set())
+        if ver in yanked:
+            raise Refusal(409, "already_yanked", "release already yanked")
+        yanked.add(ver)
+        return 200, {"yank": {"ecosystem": pkg[0], "package": pkg[1],
+                              "version": self.release_text[pkg][ver], "day": args["day"]}}
+
+    def is_yanked(self, pkg, ver):
+        return ver in self.yanked.get(pkg, ())
+
+    def freeze(self, caller, args):
+        dep = self.deployments.get(args["deployment_id"])
+        if dep is None or (caller.startswith("team:") and dep.team_id != caller[5:]):
+            raise Refusal(404, "not_found", "unknown deployment")
+        dep.freezes.append((args["from"], args["until"]))
+        return 201, {"freeze": {"deployment_id": dep.id, "from": args["from"],
+                                "until": args["until"], "day": args["day"]}}
 
     def add_advisory(self, args):
         if args["advisory_id"] in self.advisories:
@@ -168,7 +201,7 @@ class State:
             v = dep.packages.get(adv.package)
             if v is not None and contains(adv.ranges, v):
                 self.open[dep_id].setdefault(adv.package, {})[adv.id] = Exposure(
-                    v, day, fix_by_for(day, adv.severity))
+                    dep.texts[adv.package], day, fix_by_for(day, adv.severity))
         return 201, {"advisory": adv.to_json()}
 
     def flag_exploited(self, adv_id, args):
@@ -180,12 +213,12 @@ class State:
 
     # ---- scanner / ops on deployments ----------------------------------------
     def scan(self, dep_id, args):
-        for pkg, ver in args["packages"].items():
-            if (pkg, ver) not in self.released:
-                raise Refusal(409, "unknown_release", f"{pkg} {vstr(ver)} is not released")
+        for pkg, (ver, text) in args["packages"].items():
+            if not self.is_released(pkg, ver):
+                raise Refusal(409, "unknown_release", f"{pkg[1]} {text} is not released")
         dep = self.deployments[dep_id]
         day = args["day"]
-        new = args["packages"]
+        new = {pkg: kt[0] for pkg, kt in args["packages"].items()}
         open_dep = self.open[dep_id]
         for pkg in set(dep.packages) | set(new):
             ver = new.get(pkg)
@@ -193,21 +226,26 @@ class State:
             if ver is None:
                 open_dep.pop(pkg, None)
                 continue
+            text = args["packages"][pkg][1]
             if dep.packages.get(pkg) == ver:
-                continue  # same version: its open exposures are already exactly right
+                # the same version (perhaps spelled differently): same exposures
+                for exp in current.values():
+                    exp.version = text
+                continue
             nxt = {}
             for adv_id in self.advisories_holding(pkg, ver):
                 exp = current.get(adv_id)
                 if exp is None:
-                    exp = Exposure(ver, day, fix_by_for(day, self.advisories[adv_id].severity))
+                    exp = Exposure(text, day, fix_by_for(day, self.advisories[adv_id].severity))
                 else:
-                    exp.version = ver
+                    exp.version = text
                 nxt[adv_id] = exp
             if nxt:
                 open_dep[pkg] = nxt
             else:
                 open_dep.pop(pkg, None)
-        dep.packages = dict(new)
+        dep.packages = new
+        dep.texts = {pkg: kt[1] for pkg, kt in args["packages"].items()}
         dep.last_scan_day = day
         return 200, {"deployment": dep.to_json()}
 
@@ -234,7 +272,11 @@ class State:
         if day in self.plans:
             raise Refusal(409, "already_planned", "day already has a plan")
         if recorded is not None:
-            upgrades = recorded
+            # plans recorded by a stage-1 service name no ecosystem: they are all plain
+            upgrades = [u if "ecosystem" in u else
+                        {"deployment_id": u["deployment_id"], "ecosystem": "plain",
+                         "package": u["package"], "version": u["version"]}
+                        for u in recorded]
         else:
             upgrades = planner(self, day, args["slots"])
         plan = {"day": day, "slots": args["slots"], "upgrades": upgrades}
@@ -245,22 +287,25 @@ class State:
     def exposure_json(self, dep_id, adv_id, exp):
         adv = self.advisories[adv_id]
         return {
-            "deployment_id": dep_id, "advisory_id": adv_id, "package": adv.package,
-            "version": vstr(exp.version), "opened_day": exp.opened_day,
+            "deployment_id": dep_id, "advisory_id": adv_id,
+            "ecosystem": adv.package[0], "package": adv.package[1],
+            "version": exp.version, "opened_day": exp.opened_day,
             "fix_by": exp.fix_by, "exploited": adv.exploited_day is not None,
             "overdue": self.max_day > exp.fix_by,
         }
 
-    def list_exposures(self, dep_ids, after, limit):
-        """dep_ids: sorted deployment ids to scan; after: (dep, adv) or None."""
+    def list_exposures(self, dep_ids, after, limit, ecosystem=None):
+        """dep_ids: sorted deployment ids to scan; after: (dep, adv) or None;
+        ecosystem: only exposures of packages in it (None: every ecosystem)."""
         out = []
         start = 0
         if after is not None:
             start = bisect_left(dep_ids, after[0])
         for dep_id in dep_ids[start:]:
             items = []
-            for pkg_map in self.open[dep_id].values():
-                items.extend(pkg_map.items())
+            for pkg, pkg_map in self.open[dep_id].items():
+                if ecosystem is None or pkg[0] == ecosystem:
+                    items.extend(pkg_map.items())
             items.sort(key=lambda kv: kv[0])
             for adv_id, exp in items:
                 if after is not None and (dep_id, adv_id) <= after:

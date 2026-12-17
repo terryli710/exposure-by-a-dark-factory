@@ -1,5 +1,5 @@
 """In-process tests of fault handling (N2). Run inside the image, which has numpy:
-docker run --rm -v "$PWD/stage-1/tests:/srv/tests" exposure-s1 python -m unittest tests.test_internal  (from the repository root)
+docker run --rm -v "$PWD/stage-2/tests:/srv/tests" exposure-s2 python -m unittest tests.test_internal  (from the repository root)
 """
 import json
 import tempfile
@@ -34,8 +34,8 @@ class FaultTests(unittest.TestCase):
         self.assertEqual(call(self.svc, "POST", "/releases", ok, key="a")[0], 201)
         parser, apply = service.OPS["release"]
 
-        def broken(st, pid, args, rec):
-            result = apply(st, pid, args, rec)
+        def broken(st, caller, pid, args, rec):
+            result = apply(st, caller, pid, args, rec)
             if args["version"] == (1, 1, 0):  # half-applied change in memory, then a fault
                 raise RuntimeError("bug")
             return result
@@ -48,7 +48,7 @@ class FaultTests(unittest.TestCase):
         self.assertEqual(status, 500)
         self.assertEqual(body["error"]["code"], "internal_error")
         # memory was rebuilt from the log: the faulty release and its day are gone
-        self.assertNotIn((1, 1, 0), self.svc.state.releases["libz"])
+        self.assertNotIn((1, 1, 0), self.svc.state.releases[("plain", "libz")])
         self.assertEqual(self.svc.state.max_day, 3)
         # the key was not remembered; the same request now succeeds
         status, _ = call(self.svc, "POST", "/releases",

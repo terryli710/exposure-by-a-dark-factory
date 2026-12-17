@@ -5,6 +5,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .api import handle
+from .dashboard import Html
 from .service import Service
 
 
@@ -66,7 +67,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Date", self.date_time_string())
         data = b"" if status == 204 or text is None else text.encode("utf-8")
         if data:
-            self.send_header("Content-Type", "application/json")
+            ctype = "text/html; charset=utf-8" if isinstance(text, Html) else "application/json"
+            self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         if self.close_connection:
             self.send_header("Connection", "close")

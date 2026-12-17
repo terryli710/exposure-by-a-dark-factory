@@ -4,9 +4,10 @@ import re
 import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import bodies
+from . import bodies, dashboard
 from . import validate as v
 from .service import OPS, error
+from .versions import ECOSYSTEMS
 
 _BEARER_PREFIX = "Bearer "   # R16: exactly this prefix; the token is everything after it
 
@@ -35,6 +36,8 @@ ROUTES = [
     ("GET", ("exposures",), "exposures", {"team", "ops"}),
     ("POST", ("plans",), "plan", {"ops"}),
     ("GET", ("summary",), "summary", {"ops"}),
+    ("POST", ("yanks",), "yank", {"feed"}),
+    ("POST", ("freezes",), "freeze", {"team", "ops"}),
 ]
 
 
@@ -100,6 +103,8 @@ def _handle(svc, method, target, headers, raw):
         method = "GET"
     if parts == ["health"] and method == "GET":
         return 200, {"status": "ok"}, None
+    if parts == ["dashboard"] and method == "GET":
+        raise Reply(200, None, dashboard.PAGE)
     if parts[:1] == ["_test"]:
         return _test(svc, method, parts, raw)
     route = match(method, parts)
@@ -164,7 +169,7 @@ def _read(st, name, pid, caller, kind, query):
     except Exception:
         fail(422, "validation_failed", "query string could not be read")
     one = {}
-    for k in ("deployment_id", "limit", "after"):
+    for k in ("deployment_id", "limit", "after", "ecosystem"):
         if k in params:
             vals = params[k]
             if len(vals) != 1 or vals[0] == "":
@@ -175,6 +180,9 @@ def _read(st, name, pid, caller, kind, query):
         if not re.fullmatch(r"[0-9]{1,6}", one["limit"]) or not 1 <= int(one["limit"]) <= 500:
             fail(422, "validation_failed", "limit must be 1 to 500")
         limit = int(one["limit"])
+    ecosystem = one.get("ecosystem")
+    if ecosystem is not None and ecosystem not in ECOSYSTEMS:
+        fail(422, "validation_failed", "ecosystem must be plain, wren, heron or crane")
     after = None
     if "after" in one:
         pieces = one["after"].split("/")
@@ -191,7 +199,7 @@ def _read(st, name, pid, caller, kind, query):
         dep_ids = [d for d in st.dep_order if st.deployments[d].team_id == team]
     else:
         dep_ids = st.dep_order
-    items, more = st.list_exposures(dep_ids, after, limit)
+    items, more = st.list_exposures(dep_ids, after, limit, ecosystem)
     return 200, {"exposures": items, "has_more": more}, None
 
 

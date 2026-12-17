@@ -123,7 +123,8 @@ def test_validation(c):
 def test_releases_and_stale(c):
     r = post(c, "/releases", {"package": "libz", "version": "1.2.0", "day": 5}, "tok-feed")
     assert r.status_code == 201
-    assert r.json() == {"release": {"package": "libz", "version": "1.2.0", "day": 5}}
+    assert r.json() == {"release": {"ecosystem": "plain", "package": "libz",
+                                    "version": "1.2.0", "day": 5}}
     r = post(c, "/releases", {"package": "libz", "version": "1.2.0", "day": 5}, "tok-feed")
     assert r.status_code == 409 and code(r) == "already_released"
     r = post(c, "/releases", {"package": "libz", "version": "1.3.0", "day": 4}, "tok-feed")
@@ -149,7 +150,7 @@ def test_exposure_lifecycle(c):
     assert r.status_code == 201
     assert r.json()["advisory"]["exploited_day"] is None
     ex = get(c, "/exposures", "tok-ops").json()
-    assert ex["exposures"] == [{"deployment_id": "d1", "advisory_id": "A1", "package": "libz",
+    assert ex["exposures"] == [{"deployment_id": "d1", "advisory_id": "A1", "ecosystem": "plain", "package": "libz",
                                 "version": "1.0.0", "opened_day": 5, "fix_by": 35,
                                 "exploited": False, "overdue": False}]
     # version change inside range keeps exposure
@@ -242,8 +243,8 @@ def test_plan_rules(c):
     r = post(c, "/plans", {"day": 7, "slots": 1}, "tok-ops")
     assert r.status_code == 201
     # d2 has crit 5; both have windows on day 0 (7 mod 7)
-    assert r.json()["plan"]["upgrades"] == [{"deployment_id": "d2", "package": "libz",
-                                             "version": "2.0.0"}]
+    assert r.json()["plan"]["upgrades"] == [{"deployment_id": "d2", "ecosystem": "plain",
+                                             "package": "libz", "version": "2.0.0"}]
     assert code(post(c, "/plans", {"day": 7, "slots": 1}, "tok-ops")) == "already_planned"
     r = post(c, "/plans", {"day": 8, "slots": 5}, "tok-ops")
     assert r.json()["plan"]["upgrades"] == []  # day 8 = weekday 1: d3 runs nothing
@@ -306,7 +307,8 @@ def test_spare_slots_go_to_preventive_upgrades(c):
     for d in ("d1", "d3"):
         assert post(c, f"/deployments/{d}/scans", both, "tok-scan").status_code == 200
     one = post(c, "/plans", {"day": 0, "slots": 1}, "tok-ops").json()["plan"]["upgrades"]
-    assert one == [{"deployment_id": "d1", "package": "libz", "version": "2.0.0"}]
+    assert one == [{"deployment_id": "d1", "ecosystem": "plain", "package": "libz",
+                    "version": "2.0.0"}]
     c.post("/_test/reset", json=RESET)
     setup_libz(c)
     for v in ("1.0.0", "1.1.0"):

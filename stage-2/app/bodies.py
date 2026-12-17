@@ -67,18 +67,46 @@ def tokens(body):
     return {"target": target, "token": body["token"], "day": body["day"], "echo": {key: val}}
 
 
+def _package(body):
+    """(ecosystem, package name) of a body object carrying an optional ecosystem."""
+    return (v.ecosystem(body), v.package(body["package"]))
+
+
 def release(body):
-    v.obj(body, ("package", "version", "day"))
-    return {"package": v.package(body["package"]), "version": v.version(body["version"]),
-            "day": v.day(body["day"])}
+    v.obj(body, ("package", "version", "day"), ("ecosystem",))
+    pkg = _package(body)
+    key, text = v.version(pkg[0], body["version"])
+    return {"package": pkg, "version": key, "text": text, "day": v.day(body["day"])}
+
+
+def yank(body):
+    v.obj(body, ("package", "version", "day"), ("ecosystem",))
+    pkg = _package(body)
+    key, _ = v.version(pkg[0], body["version"])
+    return {"package": pkg, "version": key, "day": v.day(body["day"])}
+
+
+def freeze(body):
+    v.obj(body, ("deployment_id", "from", "until", "day"))
+    dep_id = v.ident(body["deployment_id"], "deployment_id")
+    day = v.day(body["day"])
+    start = v.integer(body["from"], 0, None, "from")
+    until = v.integer(body["until"], 0, None, "until")
+    if start < day:
+        raise v.Invalid("from must be at least day")
+    if until < start:
+        raise v.Invalid("until must be at least from")
+    return {"deployment_id": dep_id, "from": start, "until": until, "day": day}
 
 
 def advisory(body):
-    v.obj(body, ("advisory_id", "package", "ranges", "severity", "likelihood", "day"))
+    v.obj(body, ("advisory_id", "package", "ranges", "severity", "likelihood", "day"),
+          ("ecosystem",))
+    pkg = _package(body)
     return {
         "advisory_id": v.ident(body["advisory_id"], "advisory_id"),
-        "package": v.package(body["package"]),
-        "ranges": v.ranges(body["ranges"]),
+        "package": pkg,
+        "ranges": v.ranges(pkg[0], body["ranges"]),
         "raw_ranges": body["ranges"],
         "severity": v.integer(body["severity"], 0, 100, "severity"),
         "likelihood": v.integer(body["likelihood"], 0, 1000, "likelihood"),
@@ -98,12 +126,12 @@ def scan(body):
         raise v.Invalid("packages must be a list")
     pkgs = {}
     for p in body["packages"]:
-        v.obj(p, ("package", "version"))
-        name = v.package(p["package"])
-        ver = v.version(p["version"])
-        if name in pkgs:
+        v.obj(p, ("package", "version"), ("ecosystem",))
+        pkg = _package(p)
+        ver = v.version(pkg[0], p["version"])
+        if pkg in pkgs:
             raise v.Invalid("package listed twice")
-        pkgs[name] = ver
+        pkgs[pkg] = ver    # (key, text)
     return {"day": body["day"], "packages": pkgs}
 
 

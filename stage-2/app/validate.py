@@ -1,7 +1,8 @@
 """Strict input validation (spec §3, §4). Every failure raises Invalid -> 422."""
 import re
 
-VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
+from . import versions
+
 PACKAGE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 
@@ -67,14 +68,22 @@ def package(value):
     return value
 
 
-def version(value):
-    """Return the version as a tuple of three ints."""
-    if not isinstance(value, str):
-        raise Invalid("version must be a string")
-    m = VERSION_RE.fullmatch(value)
-    if not m:
-        raise Invalid("invalid version")
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+def ecosystem(body):
+    """The optional `ecosystem` field of a body object; plain when absent."""
+    if "ecosystem" not in body:
+        return "plain"
+    value = body["ecosystem"]
+    if not isinstance(value, str) or value not in versions.ECOSYSTEMS:
+        raise Invalid("ecosystem must be plain, wren, heron or crane")
+    return value
+
+
+def version(eco, value):
+    """Return (sort key, text) of a version of the ecosystem."""
+    try:
+        return versions.parse(eco, value), value
+    except versions.Invalid as e:
+        raise Invalid(str(e))
 
 
 def windows(value):
@@ -93,20 +102,16 @@ def criticality(value):
     return integer(value, 1, 5, "criticality")
 
 
-def ranges(value):
-    """Return list of (introduced tuple|None, fixed tuple|None)."""
+def ranges(eco, value):
+    """Return list of (introduced key|None, fixed key|None)."""
     if not isinstance(value, list) or not 1 <= len(value) <= 10:
         raise Invalid("ranges must hold 1 to 10 ranges")
     out = []
     for r in value:
         obj(r, ("introduced", "fixed"))
-        intro = None if r["introduced"] is None else version(r["introduced"])
-        fixed = None if r["fixed"] is None else version(r["fixed"])
+        intro = None if r["introduced"] is None else version(eco, r["introduced"])[0]
+        fixed = None if r["fixed"] is None else version(eco, r["fixed"])[0]
         if intro is not None and fixed is not None and not intro < fixed:
             raise Invalid("introduced must be older than fixed")
         out.append((intro, fixed))
     return out
-
-
-def vstr(v):
-    return f"{v[0]}.{v[1]}.{v[2]}"

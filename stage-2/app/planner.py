@@ -24,7 +24,6 @@ from bisect import bisect_left, bisect_right
 import numpy as np
 
 from .state import fix_by_for
-from .validate import vstr
 
 LOOKAHEAD = 7
 
@@ -79,6 +78,8 @@ class _PackageView:
             ex = 10 if adv.exploited_day is not None and adv.exploited_day <= day else 1
             self.per_day.append(adv.severity * ex)
             self.new_fix_by.append(fix_by_for(day, adv.severity))
+        yanked = state.yanked.get(pkg, ())
+        self.unyanked = np.array([r not in yanked for r in self.rel], dtype=bool)
         self.lo = np.array(lo, dtype=np.int64)
         self.hi = np.array(hi, dtype=np.int64)
         self.owner = np.array(owner, dtype=np.int64)
@@ -116,15 +117,22 @@ class _PackageView:
         return got
 
 
-def plan(state, day, slots):
-    if slots == 0:
-        return []
+def _slot_key(dep_id, pkg, ver):
+    """Upgrades with the same slot key share one slot (stage 2 "Plans"): every
+    upgrade of a plain package has its own; others share per package and version."""
+    return (dep_id, pkg) if pkg[0] == "plain" else (pkg, ver)
+
+
+def _candidates(state, day):
+    """Every (deployment, package) pair rule 3 allows today where some allowed
+    version closes an open exposure, with the horizon cost of each allowed version.
+    Returns [(dep, pkg, before, masked cost over rel[start:], start)]."""
     weekday = day % 7
     views = {}
-    candidates = []
+    out = []
     for dep_id in state.dep_order:
         dep = state.deployments[dep_id]
-        if weekday not in dep.windows:
+        if weekday not in dep.windows or dep.frozen(day):
             continue
         horizon = _next_gap(dep.windows, day) + LOOKAHEAD
         for pkg, advs in state.open[dep_id].items():
@@ -139,7 +147,7 @@ def plan(state, day, slots):
             if view is None:
                 view = views[pkg] = _PackageView(state, pkg, day)
             cover = view.cover(bisect_left(rel, cur))[start:]
-            allowed = cover < len(advs) - 0.5
+            allowed = (cover < len(advs) - 0.5) & view.unyanked[start:]
             if not allowed.any():
                 continue
             new_w, new_spread = view.new_cost(horizon)
@@ -152,39 +160,103 @@ def plan(state, day, slots):
                 before += h
                 delta[i] = h - new_w[i]
             cost = (new_spread + view.spread(delta))[start:]
-            masked = np.where(allowed, cost, np.inf)
-            best = float(masked.min())
-            idx = int(np.flatnonzero(masked == best)[-1])   # ties: newest
-            benefit = dep.criticality * (before - int(round(best)))
-            candidates.append((-benefit, dep_id, pkg, rel[start + idx]))
-    candidates.sort(key=lambda c: (c[0], c[1], c[2]))
-    chosen = candidates[:slots]
-    spare = slots - len(chosen)
-    if spare > 0:
-        chosen += _preventive(state, day, {(c[1], c[2]) for c in chosen}, spare)
-    chosen.sort(key=lambda c: (c[1], c[2]))
-    return [{"deployment_id": d, "package": p, "version": vstr(v)} for _, d, p, v in chosen]
+            out.append((dep, pkg, before, np.where(allowed, cost, np.inf), start))
+    return out
+
+
+def plan(state, day, slots):
+    """Rule 3: candidates only (in window, not frozen, newer unyanked release).
+    Rule 4: units (one slot each) are taken in order of benefit until `slots` slots
+    are used, so a plan using fewer slots holds every candidate pair."""
+    if slots == 0:
+        return []
+    pairs = _candidates(state, day)
+    units = {}                                    # slot key -> [benefit, [(dep, pkg, ver)]]
+    for dep, pkg, before, masked, start in pairs:
+        best = float(masked.min())
+        idx = int(np.flatnonzero(masked == best)[-1])   # ties: newest
+        ver = state.releases[pkg][start + idx]
+        unit = units.setdefault(_slot_key(dep.id, pkg, ver), [0, []])
+        unit[0] += dep.criticality * (before - int(round(best)))
+        unit[1].append((dep.id, pkg, ver))
+    ranked = sorted(units.values(), key=lambda u: (-u[0], min(u[1])))
+    chosen = []
+    used = 0
+    for benefit, members in ranked:
+        if used == slots:
+            break
+        used += 1
+        chosen.extend(members)
+    taken = {(d, p) for d, p, _ in chosen}
+    chosen.extend(_joins(state, pairs, chosen, taken))
+    if used < slots:
+        chosen.extend(_preventive(state, day, taken, slots - used))
+    chosen.sort(key=lambda c: (c[0], c[1]))
+    return [{"deployment_id": d, "ecosystem": p[0], "package": p[1],
+             "version": state.release_text[p][v]} for d, p, v in chosen]
+
+
+def _joins(state, pairs, chosen, taken):
+    """Pairs left out that can join a version already in the plan (no extra slot),
+    when that version is allowed for them and removes weight."""
+    in_plan = {}
+    for _, pkg, ver in chosen:
+        if pkg[0] != "plain":
+            in_plan.setdefault(pkg, set()).add(ver)
+    out = []
+    for dep, pkg, before, masked, start in pairs:
+        if (dep.id, pkg) in taken or pkg not in in_plan:
+            continue
+        rel = state.releases[pkg]
+        best = None
+        for ver in in_plan[pkg]:
+            j = bisect_left(rel, ver) - start
+            if 0 <= j < len(masked) and masked[j] < np.inf:
+                gain = before - float(masked[j])
+                if gain > 0 and (best is None or gain > best[0]):
+                    best = (gain, ver)
+        if best is not None:
+            out.append((dep.id, pkg, best[1]))
+            taken.add((dep.id, pkg))
+    return out
 
 
 def _preventive(state, day, taken, spare):
-    """Up to `spare` upgrades, for (deployment in window, package it runs) pairs not in
-    `taken`, to the package's newest release when it is newer than the one run and no
-    advisory holds it. Ranked by criticality x (advisories known on the package + 1) x
-    days to the deployment's next window; ties by deployment_id, package."""
+    """Up to `spare` slots of upgrades, for (deployment in window and not frozen,
+    package it runs) pairs not in `taken`, to the package's newest unyanked release
+    when it is newer than the one run and no advisory holds it. Ranked by
+    criticality x (advisories known on the package + 1) x days to the deployment's
+    next window, summed over the upgrades sharing a slot; ties by the first member."""
     weekday = day % 7
-    out = []
+    units = {}
     for dep_id in state.dep_order:
         dep = state.deployments[dep_id]
-        if weekday not in dep.windows:
+        if weekday not in dep.windows or dep.frozen(day):
             continue
         gap = _next_gap(dep.windows, day)
         for pkg, cur in dep.packages.items():
             if (dep_id, pkg) in taken:
                 continue
-            rel = state.releases.get(pkg)
-            if not rel or rel[-1] <= cur or state.advisories_holding(pkg, rel[-1]):
+            target = _newest_unyanked(state, pkg)
+            if target is None or target <= cur or state.advisories_holding(pkg, target):
                 continue
             score = dep.criticality * (len(state.adv_by_pkg.get(pkg, ())) + 1) * gap
-            out.append((-score, dep_id, pkg, rel[-1]))
-    out.sort(key=lambda c: (c[0], c[1], c[2]))
-    return out[:spare]
+            unit = units.setdefault(_slot_key(dep_id, pkg, target), [0, []])
+            unit[0] += score
+            unit[1].append((dep_id, pkg, target))
+    ranked = sorted(units.values(), key=lambda u: (-u[0], min(u[1])))
+    out = []
+    for _, members in ranked[:spare]:
+        out.extend(members)
+    return out
+
+
+def _newest_unyanked(state, pkg):
+    rel = state.releases.get(pkg)
+    if not rel:
+        return None
+    yanked = state.yanked.get(pkg, ())
+    for ver in reversed(rel):
+        if ver not in yanked:
+            return ver
+    return None

@@ -10,8 +10,13 @@ import hmac
 import json
 import os
 
-EXPORT_FORMAT = "exposure-export-1"
-_SECRET = b"exposure-s1-log"
+EXPORT_FORMAT = "exposure-export-2"
+_SECRET = b"exposure-s2-log"
+# Documents exported by the stage-1 service (accepted folder stage-1/): same layout,
+# its own format name and digest key. Their request lines are marked LEGACY on import.
+STAGE1_FORMAT = "exposure-export-1"
+_STAGE1_SECRET = b"exposure-s1-log"
+LEGACY = "l"
 
 
 def dumps(value):
@@ -97,23 +102,37 @@ class Log:
                 + '","lines":' + json.dumps(self.lines) + "}")
 
 
-def verify_export(doc):
-    """Return the lines of a document this service exported, else None."""
-    if not isinstance(doc, dict) or set(doc) != {"format", "digest", "lines"}:
-        return None
-    if doc["format"] != EXPORT_FORMAT or not isinstance(doc["digest"], str):
-        return None
-    lines = doc["lines"]
-    if not isinstance(lines, list) or not lines:
-        return None
-    mac = hmac.new(_SECRET, digestmod=hashlib.sha256)
+def _digest_ok(lines, secret, digest):
+    mac = hmac.new(secret, digestmod=hashlib.sha256)
     for line in lines:
         if not isinstance(line, str) or "\n" in line:
-            return None
+            return False
         try:
             mac.update(line.encode("ascii") + b"\n")
         except UnicodeEncodeError:
-            return None
-    if not hmac.compare_digest(mac.hexdigest(), doc["digest"]):
+            return False
+    return hmac.compare_digest(mac.hexdigest(), digest)
+
+
+def verify_export(doc):
+    """Return the log lines of a document this service or the stage-1 service
+    exported, else None. Stage-1 request lines come back marked LEGACY."""
+    if not isinstance(doc, dict) or set(doc) != {"format", "digest", "lines"}:
         return None
-    return lines
+    fmt, digest, lines = doc["format"], doc["digest"], doc["lines"]
+    if not isinstance(digest, str) or not isinstance(lines, list) or not lines:
+        return None
+    if fmt == EXPORT_FORMAT:
+        return lines if _digest_ok(lines, _SECRET, digest) else None
+    if fmt == STAGE1_FORMAT:
+        if not _digest_ok(lines, _STAGE1_SECRET, digest):
+            return None
+        out = [lines[0]]
+        for line in lines[1:]:
+            entry = json.loads(line)
+            if not isinstance(entry, dict):
+                return None
+            entry[LEGACY] = 1
+            out.append(dumps(entry))
+        return out
+    return None

@@ -10,19 +10,21 @@ import threading
 
 from . import bodies, planner
 from .state import Refusal, State
-from .store import Log, dumps, verify_export
+from .store import Log, dumps, verify_export, LEGACY
 
 EMPTY_BASE = {"teams": [], "deployments": []}
 
-# operation name -> (body parser, apply(state, path_id, args, recorded))
+# operation name -> (body parser, apply(state, caller, path_id, args, recorded))
 OPS = {
-    "tokens": (bodies.tokens, lambda st, pid, a, rec: st.give_token(a)),
-    "release": (bodies.release, lambda st, pid, a, rec: st.add_release(a)),
-    "advisory": (bodies.advisory, lambda st, pid, a, rec: st.add_advisory(a)),
-    "exploited": (bodies.day_only, lambda st, pid, a, rec: st.flag_exploited(pid, a)),
-    "scan": (bodies.scan, lambda st, pid, a, rec: st.scan(pid, a)),
-    "change": (bodies.change, lambda st, pid, a, rec: st.change(pid, a)),
-    "plan": (bodies.plan, lambda st, pid, a, rec: st.add_plan(a, rec, planner.plan)),
+    "tokens": (bodies.tokens, lambda st, c, pid, a, rec: st.give_token(a)),
+    "release": (bodies.release, lambda st, c, pid, a, rec: st.add_release(a)),
+    "advisory": (bodies.advisory, lambda st, c, pid, a, rec: st.add_advisory(a)),
+    "exploited": (bodies.day_only, lambda st, c, pid, a, rec: st.flag_exploited(pid, a)),
+    "scan": (bodies.scan, lambda st, c, pid, a, rec: st.scan(pid, a)),
+    "change": (bodies.change, lambda st, c, pid, a, rec: st.change(pid, a)),
+    "plan": (bodies.plan, lambda st, c, pid, a, rec: st.add_plan(a, rec, planner.plan)),
+    "yank": (bodies.yank, lambda st, c, pid, a, rec: st.yank(a)),
+    "freeze": (bodies.freeze, lambda st, c, pid, a, rec: st.freeze(c, a)),
 }
 
 
@@ -30,8 +32,20 @@ def error(code, message=None):
     return {"error": {"code": code, "message": message or code.replace("_", " ")}}
 
 
-def execute(st, caller, method, path, key, body, op, pid, args, recorded=None):
-    """Return (status, response text, log entry or None)."""
+def strip_ecosystem(value):
+    """A response as the stage-1 service wrote it: no `ecosystem` keys (all plain)."""
+    if isinstance(value, dict):
+        return {k: strip_ecosystem(x) for k, x in value.items() if k != "ecosystem"}
+    if isinstance(value, list):
+        return [strip_ecosystem(x) for x in value]
+    return value
+
+
+def execute(st, caller, method, path, key, body, op, pid, args, recorded=None, legacy=False):
+    """Return (status, response text, log entry or None).
+
+    legacy: the request was completed by a stage-1 service (imported export), so
+    its remembered response is kept as that service wrote it (stage 2 "Upgrades")."""
     st.summary_cache = None   # any write may change the summary
     canon = dumps(body)
     seen = st.idem.get((caller, key))
@@ -43,16 +57,20 @@ def execute(st, caller, method, path, key, body, op, pid, args, recorded=None):
         status, resp = 409, error("stale_time", "day is lower than the highest accepted day")
     else:
         try:
-            status, resp = OPS[op][1](st, pid, args, recorded)
+            status, resp = OPS[op][1](st, caller, pid, args, recorded)
         except Refusal as r:
             status, resp = r.status, error(r.code, r.message)
         if status in (200, 201) and args["day"] > st.max_day:
             st.max_day = args["day"]
-    text = json.dumps(resp)
+    if op == "plan" and status == 201:
+        upgrades = resp["plan"]["upgrades"]
+    text = json.dumps(strip_ecosystem(resp) if legacy else resp)
     st.idem[(caller, key)] = (method, path, canon, status, text)
     entry = {"c": caller, "m": method, "p": path, "k": key, "b": body, "o": op, "i": pid}
     if op == "plan" and status == 201:
-        entry["r"] = resp["plan"]["upgrades"]
+        entry["r"] = upgrades
+    if legacy:
+        entry[LEGACY] = 1
     return status, text, entry
 
 
@@ -63,7 +81,8 @@ def rebuild(lines):
     for line in lines[1:]:
         e = json.loads(line)
         args = OPS[e["o"]][0](e["b"])
-        execute(st, e["c"], e["m"], e["p"], e["k"], e["b"], e["o"], e["i"], args, e.get("r"))
+        execute(st, e["c"], e["m"], e["p"], e["k"], e["b"], e["o"], e["i"], args, e.get("r"),
+                bool(e.get(LEGACY)))
     return st
 
 
