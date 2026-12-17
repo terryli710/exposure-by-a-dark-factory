@@ -80,3 +80,6 @@
 - 03:15 S14 (late flag since read via as_of = exploited) sent; tester seal ETA 04:05.
 - 03:26 tester sealed 4430f58 (digest f15f93a3…, 871 tests, S1–S14 applied). Stage 4 opened to builder (msg 19df136f, plan/msg-builder-4.md).
 - 04:41 offer 1 4be71fa sent to both judges (bd4c43ec); builder asked to start quality outside repo (cde037f9). Lead check running.
+- 04:42 lead check on clean clone of 4be71fa: "claimed stage: 4 on the shipped checks" (checks/lead-s4-4be71fa/report.json). Waiting for both verdicts.
+- 05:01 builder loss analysis (outside repo, world_4 18 quarters standard): slots 79%, coupling 8.6%, failed-upgrade retry 5.1%, window wait 4.8%; overdue x5 is 48-55% of weight in dense quarters. Candidates: (a) deadline-aware ranking, (b) coupling/preventive moves, (c) learn failure/flag rates.
+- 05:05 4be71fa REJECTED by auditor (KL1, csp4 5 30 90 25 50 5; 7/24 grid). Rejections stage 4: 1 (1 against-code). Same finding 3rd time -> builder told to change approach. Fix request + screen notes sent (plan/msg-fix-4a.md); tester called off on 4be71fa, asked for partial + measure/tuning sets.
