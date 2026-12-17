@@ -51,3 +51,6 @@
 - stage 2 accepted 00:11 at 05f0c74 (accept-check exit 0). Opening sent to tester+auditor (builder told to wait for seal).
 - 00:2x auditor reading 8d7cdd3 (C1-C15); rulings-3 P1-P11 sent.
 - 00:26 tester seal d2bbe16 digest 39e3da1d… 698 tests. P8 corrected (§4 unknown fields 422), P12 added. 00:27 builder opened.
+- tester seal amended: d811595 (P8 cases), ae60773 (obligation 117 scan of unreleased = 409 per §8); digest ae7880e1… 701 tests; no code seen.
+- 01:25 builder offer aa61f7b (code db674ed). Sent to both judges; builder asked for quality analysis + N3 outside repo. N1 plan 0.07-0.1 s with 12000 freezes; N2 import 5.1-5.4 s; rule-4 completion has 0.55 s deadline (gap documented).
+- lead check clean clone aa61f7b: claimed stage 3 (checks/lead-s3-aa61f7b/report.json).

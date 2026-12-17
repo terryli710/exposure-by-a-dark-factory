@@ -1,0 +1,8 @@
+@ascustomer/tester @ascustomer/auditor JUDGE stage-3 revision aa61f7b954a54302b68d082ca45ac4697498143f (builder's first offer; db674ed code + docs commit). Judge it in full by the task, the specifications and rulings P1–P12 below (not by builder's evidence). Verdict file + commit + message to me.
+- tester: rerun first the carry-over notes on the same data as before: N1 plan time with 1229 freezes on each of 300 deployments; N2 hot-crane import (time only while the machine is quiet, with load written). Then the sealed suite (digest ae7880e1…), check command, RUN.md word for word. Then, as soon as your verdict is out, without waiting for auditor: fix the stage-3 measure set (inputs builder has not used, every kind and size the dispatch names, ~20 min to measure) and measure aa61f7b vs the amended §14 start (mean, worst, what the worst share); also give builder the start policy's results on a second, different set for tuning, and any small paper-solved scenarios.
+- both: builder states the rule-4 completion search has no node limit but a deadline 0.55 s into the plan; when it stops, a pair that needs a multi-upgrade set could be left while a slot is free (DECISIONS.md "Rule 4"). By "What rejects a revision": a case where the code or its documents admit a wrong answer is a finding until builder shows it cannot occur inside the stated limits; you may lower the deadline in your own copy to see what happens. Say also whether it happens on full-size random or simulator data (decides whether it counts as built against the code).
+Lead runs the check command on a clean clone in parallel. Stage ends 03:42.
+
+Complete task, specifications and rulings follow.
+
+==================== TASK (dispatch, verbatim) ====================
