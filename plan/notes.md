@@ -16,3 +16,5 @@
 - quality fedf8af (measure-set, 16q): mean 40.7, worst 8.4 (small), max loss/start 0.916; none worse than start. 274 s per run. S4 short by 70.
 - auditor ACCEPT 9158280 (7972256). note: stage-1/tests/__pycache__/test_api.cpython-312-pytest-9.1.1.pyc still tracked -> builder to git rm --cached with next commit; auditor to look again
 - tester ACCEPT 9158280 (7bd1a6c), 461/461, 5 planted faults caught. lead check on clean clone: stage 1 pass, claimed 1 (checks/lead-s1-9158280); accept-check exit 0. 9158280 is the fallback final. Waiting: quality of 9158280, builder attempt 2 (+ .pyc removal).
+- quality 9158280 (attempt 1): mean 46.9 (+6.2 vs fedf8af 40.7), worst 8.5 (small 28693968), 0 worse than start. scarce kinds +6..14, slot-rich flat. new best.
+- offer 3 / attempt 2: bcbb4a19b82483eb2b83c8326ed213e3eb8edea1 at 22:24 (preventive upgrades with spare slots; .pyc removed). called final. to both judges.
