@@ -56,8 +56,29 @@ main { max-width:1180px; margin:0 auto; padding:14px 16px 40px; }
 .card .delta { font-size:12px; color:var(--muted); min-height:16px; }
 .card.alert .value { color:var(--red); }
 .card.warn .value { color:var(--amber); }
-.layout { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:14px;
-          align-items:start; }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) 340px; column-gap:14px;
+          row-gap:0; align-items:start;
+          grid-template-areas:"filt urg" "list urg"; grid-template-rows:auto 1fr; }
+.filterbar { grid-area:filt; border-bottom:0 !important; border-radius:10px 10px 0 0 !important;
+             padding-bottom:4px !important; }
+.listpanel { grid-area:list; border-top:0 !important; border-radius:0 0 10px 10px !important;
+             padding-top:0 !important; }
+.listpanel h2.phone { display:none; }
+.urgent-panel { grid-area:urg; }
+.counts { font-size:13px; color:var(--muted); margin:0; }
+.counts b { color:var(--ink); }
+.counts .x { color:var(--red); font-weight:600; } .counts .o { color:var(--amber); font-weight:600; }
+.age { color:var(--muted); font-size:13px; }
+.age.old { color:var(--amber); font-weight:600; }
+.row.hl { background:#fff7d6; outline:2px solid var(--amber); outline-offset:-2px;
+          border-radius:6px; }
+.urgent li { cursor:pointer; }
+.urgent li:hover, .urgent li:focus { background:#f8fafc; outline:2px solid var(--blue);
+                                     outline-offset:1px; }
+.urgent .pos { font-size:12px; color:var(--blue); margin-top:2px; }
+.urgent .far { font-size:12px; color:var(--muted); margin-top:4px; }
+.gone { color:var(--muted); padding:12px 8px; }
+#fleet.failed .value:empty::before { content:"—"; color:var(--muted); }
 section.panel { background:var(--card); border:1px solid var(--line); border-radius:10px;
                 padding:12px; min-width:0; }
 .panel h2 { font-size:16px; margin:0 0 4px; }
@@ -88,8 +109,13 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
 .k { display:none; }
 [hidden] { display:none !important; }
 @media (max-width:900px) {
-  .layout { grid-template-columns:minmax(0,1fr); }
-  .urgent-panel { order:-1; }
+  .layout { grid-template-columns:minmax(0,1fr); row-gap:14px;
+            grid-template-areas:"filt" "urg" "list"; grid-template-rows:auto; }
+  .filterbar { border-bottom:1px solid var(--line) !important; border-radius:10px !important;
+               padding-bottom:12px !important; }
+  .listpanel { border-top:1px solid var(--line) !important; border-radius:10px !important;
+               padding-top:12px !important; }
+  .listpanel h2.phone { display:block; }
   .cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .cards .card:first-child { grid-column:1 / -1; }
 }
@@ -124,7 +150,7 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
 <main>
   <div class="notice error" data-testid="dashboard-error" id="error" role="alert" hidden></div>
   <div class="notice error" id="problem" role="alert" hidden></div>
-  <p class="status" id="status" aria-live="polite"></p>
+  <p class="status"><span id="status" aria-live="polite"></span> <span class="age" id="age"></span></p>
 
   <div class="welcome" id="welcome">
     <h1>Fleet exposure at a glance</h1>
@@ -154,9 +180,8 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
     </div>
 
     <div class="layout">
-      <section class="panel">
+      <section class="panel filterbar">
         <h2>Open exposures</h2>
-        <p class="sub" id="list-note">The first 50, by deployment and advisory.</p>
         <div class="tools">
           <label for="eco">Ecosystem</label>
           <select data-testid="exposures-ecosystem" id="eco">
@@ -167,6 +192,12 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
             <option value="crane">crane</option>
           </select>
         </div>
+        <p class="counts" id="counts" aria-live="polite"></p>
+      </section>
+      <section class="panel listpanel">
+        <h2 class="phone">Exposure list</h2>
+        <p class="sub" id="list-note">The first 50, by deployment and advisory.</p>
+        <p class="gone" id="rows-gone" hidden>Not shown: the last read failed. Refresh to read it again.</p>
         <div class="head" aria-hidden="true"><span>Deployment</span><span>Advisory</span>
           <span>Package</span><span>Version</span><span>Due</span><span>State</span></div>
         <div data-testid="exposures" id="rows"></div>
@@ -176,6 +207,7 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
         <h2>Act first</h2>
         <p class="sub" id="urgent-note">Exploited and overdue exposures across the fleet.</p>
         <ul class="urgent" id="urgent"></ul>
+        <p class="gone" id="urgent-gone" hidden>Not shown: the last read failed.</p>
       </section>
     </div>
   </div>
@@ -187,6 +219,29 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
   var openedToken = null;   // the token of the last successful open (used by Refresh)
   var lastSummary = null;   // previous reading, to show how the figures moved
   var busy = false;
+  var allRead = null;       // every exposure read for Act first: {list, complete}
+  var readAt = null;        // when the figures on screen were read (Date)
+  var failedAt = null;      // when the last read failed, if it did after readAt
+
+  function ago(t) {
+    var s = Math.max(0, Math.round((Date.now() - t.getTime()) / 1000));
+    if (s < 45) { return "just now"; }
+    var m = Math.round(s / 60);
+    if (m < 60) { return m + " min ago"; }
+    var h = Math.floor(m / 60);
+    return h + " h " + (m % 60) + " min ago";
+  }
+  function showAge() {
+    var el = $("age");
+    if (!readAt) { el.textContent = ""; el.className = "age"; return; }
+    var t = readAt.toLocaleTimeString();
+    var sep = $("status").textContent ? "· " : "";
+    el.textContent = sep + (failedAt ? "Last good read " + t + " (" + ago(readAt) +
+                     "); figures hidden until a read succeeds." :
+                     "Figures read " + t + " (" + ago(readAt) + ")");
+    el.className = "age" + ((failedAt || Date.now() - readAt.getTime() > 600000) ? " old" : "");
+  }
+  setInterval(showAge, 15000);
 
   // Every integer value becomes a string before parsing: exact at any size.
   function parse(text) {
@@ -211,8 +266,31 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
     });
   }
 
+  function clearFleet() {
+    $("rows").textContent = "";
+    $("urgent").textContent = "";
+    $("counts").textContent = "";
+    ["s-day", "s-risk", "s-open", "s-overdue", "s-exploited"].forEach(function (id) {
+      $(id).textContent = "";
+      $("d" + id.slice(1)).textContent = "";
+    });
+  }
+
+  // a failed read after a good one: keep the layout, show no stale figure
+  function failFleet() {
+    clearFleet();
+    allRead = null;
+    $("fleet").classList.add("failed");
+    $("rows-gone").hidden = $("urgent-gone").hidden = false;
+    $("list-note").hidden = $("rows-empty").hidden = true;
+    $("urgent-note").textContent = "";
+  }
+
   function hideFleet() {
     $("fleet").hidden = true;
+    readAt = failedAt = null;
+    allRead = null;
+    showAge();
     $("rows").textContent = "";
     $("urgent").textContent = "";
     ["s-day", "s-risk", "s-open", "s-overdue", "s-exploited"].forEach(function (id) {
@@ -272,6 +350,7 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
       row.className = "row";
       row.setAttribute("data-testid", id);
       row.id = "row-" + e.deployment_id + "/" + e.advisory_id;
+      row.tabIndex = -1;
       var dep = document.createElement("span");
       dep.className = "c-dep mono";
       dep.textContent = e.deployment_id;
@@ -310,6 +389,55 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
               "All " + list.length + " open exposures" + where + ", by deployment and advisory.");
   }
 
+  function showCounts(eco) {
+    var el = $("counts");
+    el.textContent = "";
+    if (!allRead) { return; }
+    var n = 0, x = 0, o = 0;
+    allRead.list.forEach(function (e) {
+      if (eco && e.ecosystem !== eco) { return; }
+      n++; if (e.exploited) { x++; } if (e.overdue) { o++; }
+    });
+    function part(cls, text) {
+      var b = document.createElement(cls ? "span" : "b");
+      if (cls) { b.className = cls; }
+      b.textContent = text;
+      el.appendChild(b);
+    }
+    part("", n.toLocaleString("en-US") + " open");
+    el.appendChild(document.createTextNode(eco ? " in " + eco + " · " : " in all ecosystems · "));
+    part("x", x.toLocaleString("en-US") + " exploited");
+    el.appendChild(document.createTextNode(" · "));
+    part("o", o.toLocaleString("en-US") + " overdue");
+    if (!allRead.complete) {
+      el.appendChild(document.createTextNode(" (of the first " + allRead.list.length + " read)"));
+    }
+  }
+
+  // An Act-first item leads to its row: highlighted in place when the list shows it,
+  // else the item says where the row stands in the full list.
+  function jumpTo(e, li, pos, total) {
+    var prev = document.querySelectorAll(".row.hl");
+    for (var i = 0; i < prev.length; i++) { prev[i].classList.remove("hl"); }
+    var row = document.getElementById("row-" + e.deployment_id + "/" + e.advisory_id);
+    var old = li.querySelector(".far");
+    if (old) { li.removeChild(old); }
+    if (row && $("rows").contains(row)) {
+      row.classList.add("hl");
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      row.focus({ preventScroll: true });
+      return;
+    }
+    var eco = $("eco").value;
+    var far = document.createElement("div");
+    far.className = "far";
+    far.textContent = (eco && eco !== e.ecosystem) ?
+      "Not in the list below: it is filtered to " + eco + ". Choose All ecosystems to see it." :
+      "Not in the list below, which shows the first 50" + (eco ? " in " + eco : "") +
+      " by deployment and advisory. It is row " + pos + " of " + total + ".";
+    li.appendChild(far);
+  }
+
   // The urgent list reads every page, so an exploited or overdue exposure far down
   // the fixed list is still shown first.
   var PAGE_CAP = 60;
@@ -339,8 +467,14 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
       return rank(a) - rank(b) || cmp(a.fix_by, b.fix_by) ||
              (a.deployment_id < b.deployment_id ? -1 : a.deployment_id > b.deployment_id ? 1 : 0);
     });
-    hot.slice(0, 8).forEach(function (e) {
+    var at = {};
+    res.list.forEach(function (e, i) { at[e.deployment_id + "/" + e.advisory_id] = i + 1; });
+    var total = res.list.length;
+    hot.slice(0, 8).forEach(function (e, k) {
       var li = document.createElement("li");
+      var pos = at[e.deployment_id + "/" + e.advisory_id];
+      li.tabIndex = 0;
+      li.setAttribute("role", "button");
       li.className = e.exploited ? "exploited" : "overdue";
       var why = document.createElement("div");
       why.className = "why";
@@ -356,8 +490,17 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
       what.className = "what";
       what.textContent = e.deployment_id + " · " + e.ecosystem + " " + e.package + " " +
                          e.version + " · " + e.advisory_id;
+      var where = document.createElement("div");
+      where.className = "pos";
+      where.textContent = (k + 1) + " of " + hot.length + " urgent · row " + pos + " of " +
+                          total + (res.complete ? "" : "+") + " · show row →";
       li.appendChild(why);
       li.appendChild(what);
+      li.appendChild(where);
+      li.addEventListener("click", function () { jumpTo(e, li, pos, total); });
+      li.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); jumpTo(e, li, pos, total); }
+      });
       ul.appendChild(li);
     });
     var note = hot.length === 0 ? "Nothing exploited or overdue. Keep to the daily plans." :
@@ -383,7 +526,7 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
     busy = true;
     $("open").disabled = $("refresh").disabled = true;
     $("status").textContent = isOpen ? "Opening the fleet…" : "Reading the fleet again…";
-    $("problem").hidden = true;
+    showAge();
     var summary, rows;
     read("/summary", token)
       .then(function (s) { summary = s; return loadRows(token); })
@@ -391,20 +534,28 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
       .then(function (all) {
         $("error").hidden = true;
         $("error").textContent = "";
+        $("problem").hidden = true;
+        $("fleet").classList.remove("failed");
+        $("rows-gone").hidden = $("urgent-gone").hidden = true;
         if (isOpen && openedToken !== token) { lastSummary = null; }
         openedToken = token;
         $("welcome").hidden = true;
         showSummary(summary);
         showRows(rows.r.exposures, rows.eco, rows.r.has_more);
+        allRead = all;
         showUrgent(all, summary.day);
+        showCounts(rows.eco);
         $("fleet").hidden = false;
-        $("status").textContent = "Read at " + new Date().toLocaleTimeString() +
-                                  " · fleet day " + summary.day;
+        readAt = new Date();
+        failedAt = null;
+        $("status").textContent = "Fleet day " + summary.day;
+        showAge();
       })
       .catch(function (err) {
         if (err instanceof NotOps) {
           openedToken = null;
           lastSummary = null;
+          $("problem").hidden = true;
           hideFleet();
           $("welcome").hidden = false;
           $("error").textContent = "That token is not the operations token. " +
@@ -412,9 +563,11 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
           $("error").hidden = false;
           $("status").textContent = "";
         } else {
-          // no stale fleet under the problem (DESIGN.md "Other error / service down");
-          // the opened token is kept, so Refresh can try again
-          hideFleet();
+          // no stale figure under the problem (DESIGN.md "Other error / service down"),
+          // but the layout stays; the opened token is kept, so Refresh can try again
+          if (readAt && !$("fleet").hidden) { failedAt = new Date(); failFleet(); }
+          else { hideFleet(); }
+          showAge();
           $("problem").textContent = "The fleet could not be read (" +
             (err && err.message ? err.message : "no answer from the service") +
             "). Try Refresh in a moment.";
@@ -443,10 +596,13 @@ select { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(
     loadRows(token).then(function (r) {
       if (r.stale || openedToken === null) { return; }
       showRows(r.r.exposures, r.eco, r.r.has_more);
-      $("status").textContent = "";
+      showCounts(r.eco);
+      $("status").textContent = lastSummary ? "Fleet day " + lastSummary.day : "";
     }).catch(function (err) {
       if (err instanceof NotOps) { load(token, false); return; }
-      hideFleet();
+      failedAt = new Date();
+      failFleet();
+      showAge();
       $("status").textContent = "";
       $("problem").textContent = "The exposures could not be read. Try Refresh.";
       $("problem").hidden = false;

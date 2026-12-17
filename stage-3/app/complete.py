@@ -35,7 +35,6 @@ from .rule3 import Exhausted, in_range
 
 MAC_NODES = 200     # search nodes before a question goes to the conflict-learning search
 MAC_WORK = 20000    # value checks the arc-consistent search may spend before that
-STRICT = False      # tests: fail loudly if a search ever returns a set the check refuses
 
 
 class _Budget(Exception):
@@ -316,8 +315,6 @@ class Solver:
         if got is None:
             return None
         if self._broken(got, dom) is not None or sum(a.cost for a in got.values()) > room:
-            if STRICT:
-                raise AssertionError("completion search returned a set that breaks a rule")
             return None
         return {x: a.ver for x, a in got.items() if a.moved and x not in self.fixed}
 

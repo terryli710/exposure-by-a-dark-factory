@@ -20,7 +20,31 @@ Second offer 14ac806 REJECTED (rejection 2, against-code count 2 of 2; the next 
 - Tester trap_cyc: hard deployment starved d999. Fixed bb2b186: cheap pass for all, exact
   pass smallest first; test Rule4Starving.
 - Net 0.7 s (was 0.8); scan behind a 0.50 s plan 0.44 s.
-Third offer: the docs commit after bb2b186. Then leave stage-3/ alone while judged.
+Third offer f8e9ea4: ACCEPTED by both judges (tester 3a84d05, auditor b687495) with known
+limit KL1 (below). Lead then ordered one notes-only commit on top of it (no planner, state
+or API behaviour change): tester N3 (RUN.md test command without numpy; layout lists
+complete.py and cdcl.py), N4 (own planted test holds rule 3 and time only, KL1), N5 (dead
+USE_CONFLICTS/_conflicts and STRICT removed; `_question_key` computed once), and auditor N3
+(dashboard; DESIGN.md revision 4). The quality attempt (prev2) is dropped for stage 3: on the
+tester's tuning set it scored mean 73.45 against 73.49 for f8e9ea4 (worst 58.3 against 59.1).
+Loss split for stage 4 (standard profile, millions): slots 75-78% of the loss, coupling 5-15%,
+wait 6-14, nofix 4-7; overdue days are ~45%. The lever is which units get the scarce slots.
+
+## Known limit KL1 (tester verdict on f8e9ea4; first work item of stage 4)
+- Sentence: rule 4, "A plan's upgrades take fewer than `slots` slots only when no set of
+  upgrades of one deployment, which rule 3 allows to be added to the plan together, would
+  close an open exposure."
+- Data shape: audit/tools/csp4.py. One deployment runs 30 packages with 50-100 versions each;
+  each release requires K random others; one allowed closing set is planted; slots 1000.
+- Numbers on f8e9ea4 (plan time, then upgrades): seed 3 V50 K3 0.703 s, 0 upgrades (q00 not
+  moved); 5/90/3 0.704 s, 0; 5/90/5 0.705 s, 0; 7/100/3 0.704 s, 0; found: 3/50/5 0.058 s,
+  3/50/10 0.074 s, 7/100/10 0.248 s. tests/test_rule4.py test_planted_instances (own
+  generator) missed seed 4 V50 K5 at 0.70 s on the tester's machine (moved q22, not q00).
+- Command: `python audit/tools/csp4.py URL 3 30 50 25 50 3`.
+- Rule 3 holds in every case and every answer is inside 1 s. Not seen on full-size random
+  data or in the simulator (largest size answered within 0.242 s).
+- The test now asserts rule 3 and < 1 s for every planted case and prints how many planted
+  sets were found (12 of 18 in the image on the notes commit, load ~3).
 Tester tuning material (tuning-set.json, scen3 U1-U4) received 02:2x; for attempt 1 only.
 Known limit candidate (in DECISIONS "Rule 4 completion"): the 0.8 s clock is a safety
 net not proven unreachable (problem NP-hard via 3-colouring); not reached on any case.
@@ -102,4 +126,7 @@ run/builder/run3.py, run/builder/s3start (image builder-s3start).
   minimisation, a learned-clause store shared between questions.
 - N2: import 5.1-5.4 s (stage-3 export), still above "well under 5 s". Next: replay body checks in a
   second process, or a state snapshot in the export.
-- N3 dashboard items not done in this revision.
+- N1 note (tester): trap_cyc 15 answers at the net, 0.70 s (over half the limit); a scan
+  behind it 0.65-0.66 s. Same cause as KL1: the search runs to the net on what it cannot prove.
+- Export at 318.6 MB (crane, 64-character versions): 0.94-1.04 s under load; inside the
+  limit on the rerun, but close. Next: stream the export, or a state snapshot.

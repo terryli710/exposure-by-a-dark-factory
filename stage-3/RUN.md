@@ -30,12 +30,14 @@ with httpx and pytest. They reset the service's state:
 EXPOSURE_URL=http://localhost:8080 python -m pytest -q stage-3/tests
 ```
 
-`tests/test_internal.py` (fault handling) and `tests/test_versions.py` (version grammar and
-order) run in-process. They import `app/`, which needs numpy. Without numpy, pytest leaves
-them out and names them in the report header. Run them inside the image built above:
+`tests/test_internal.py` (fault handling), `tests/test_versions.py` (version grammar and
+order) and `tests/test_rule4.py` (rule 4 against a brute-force oracle, the trap cases and
+the planted instances of known limit KL1) run in-process. They import `app/`, which needs
+numpy. Without numpy, pytest leaves them out and names them in the report header. Run them
+inside the image built above:
 
 ```sh
-docker run --rm -v "$PWD/stage-3/tests:/srv/tests" exposure-s3 python -m unittest tests.test_internal tests.test_versions
+docker run --rm -v "$PWD/stage-3/tests:/srv/tests" exposure-s3 python -m unittest tests.test_internal tests.test_versions tests.test_rule4
 ```
 
 Layout:
@@ -51,6 +53,8 @@ Layout:
 | `app/state.py` | Domain state |
 | `app/planner.py` | Daily plans with shared slots, yanks and freezes |
 | `app/rule3.py` | Rule 3 with requirements: the search for allowed sets of upgrades |
+| `app/complete.py` | Rule 4 completion: the exact search for an allowed set of one deployment (arc consistency, cost bound, budgeted search) |
+| `app/cdcl.py` | The conflict-learning search `complete.py` hands hard questions to |
 | `app/graph.py` | Requirement edges and `via` |
 | `app/history.py` | Closed exposures, for `as_of` reads |
 | `app/store.py` | Durable log and export formats |

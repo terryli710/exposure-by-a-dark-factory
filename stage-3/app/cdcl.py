@@ -8,14 +8,14 @@ boolean variable per value ("package x is at this value"). Constraints:
     natively (a value made true makes every other value of its package false);
   - rule 3, pair by pair: a value v and a value u of another package conflict when
     not both stay and one's requirement on the other's package excludes the other's
-    version. Kept natively: when v becomes true, every value in conflict with v
-    becomes false, with the two-literal clause (not v or not u) as the reason;
+    version. These conflicts are not stored: the support clauses below imply them,
+    together with at-most-one;
   - room: a package costs 1 slot when its true value costs 1, or while it has no true
     value but its stay value is false (or it has none) and every value it has left
     costs 1. When the costs exceed the room, the clause that forbids the literals
     that caused them is the conflict.
   - support clauses: a value that requires y implies one of y's values in its range
-    (or y's stay value when this one stays), which with at-most-one implies the conflicts.
+    (or y's stay value when this one stays).
 Search: first-UIP learning with backjumping; decisions on packages that must move first
 (most conflict activity per open value; last moved value, else least forcing), else a
 free package stays; Luby restarts with randomised ties. It is complete: it answers None
@@ -28,7 +28,6 @@ from bisect import bisect_right
 from .rule3 import Exhausted
 
 RESTART_BASE = 64
-USE_CONFLICTS = False   # the support clauses imply them (with at-most-one)
 
 
 def _luby(i):
@@ -65,7 +64,8 @@ class CDCL:
         self.stay, self.mincost1 = stay, mincost1
         self.stay_ids = {s for s in stay if s is not None}
         self.vers = {x: [a.ver for a in dom[x]] for x in self.pkgs}
-        # requirements on each package, by bound, for the reverse half of the conflicts
+        # requirements on each package, by bound (for `_forces`: which stay values a
+        # moved value would break)
         on = {x: ([], []) for x in self.pkgs}
         for v, a in enumerate(var_val):
             for y, r in a.reqs.items():
@@ -89,7 +89,6 @@ class CDCL:
         self.reason = [None] * n
         self.act = [0.0] * n
         self.last = [None] * len(stay)  # package -> moved value it last held
-        self.conf = [None] * n
         self.force = [None] * n
         self.watches = [[] for _ in range(2 * n)]
         self.trail = []
@@ -131,34 +130,6 @@ class CDCL:
                 else:
                     self.watches[clause[0]].append(clause)
                     self.watches[clause[1]].append(clause)
-
-    # ---- conflicts of one value ---------------------------------------------------
-    def _conflicts(self, v):
-        if not USE_CONFLICTS:
-            return ()
-        got = self.conf[v]
-        if got is not None:
-            return got
-        a = self.var_val[v]
-        x = self.pkgs[self.var_pkg[v]]
-        out = []
-        for y, r in a.reqs.items():
-            ids = self.ids.get(y)
-            if ids is None:
-                continue
-            vers = self.vers[y]
-            lo = 0 if r[0] is None else self._first_at_or_after(vers, r[0])
-            hi = len(vers) if r[1] is None else self._first_at_or_after(vers, r[1])
-            out.extend(ids[:lo])
-            out.extend(ids[hi:])
-        lo_keys, lo_ids, hi_keys, hi_ids = self.on[x]
-        out.extend(lo_ids[bisect_right(lo_keys, a.ver):])   # requires at least more than a
-        out.extend(hi_ids[:bisect_right(hi_keys, a.ver)])   # requires below a or at most a
-        if not a.moved:
-            stays = self.stay_ids
-            out = [u for u in out if u not in stays]
-        self.conf[v] = out
-        return out
 
     @staticmethod
     def _first_at_or_after(vers, k):
@@ -221,12 +192,6 @@ class CDCL:
                             return [2 * o + 1, nv]
                         if s == -1:
                             self._enqueue(2 * o + 1, [2 * o + 1, nv])
-                for o in self._conflicts(v):
-                    s = val[o]
-                    if s == 1:
-                        return [2 * o + 1, nv]
-                    if s == -1:
-                        self._enqueue(2 * o + 1, [2 * o + 1, nv])
             if self._recost(pi) and self.spent > self.room:
                 return self._cost_clause()
             false = p ^ 1

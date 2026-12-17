@@ -337,9 +337,7 @@ def _complete(p, pairs, orders):
                 continue
             rel = p.state.releases[pkg]
             closing = [rel[start + int(i)] for i in order]
-            fixed = build.assign.get(dep.id, {})
-            key = (frozenset(dep.packages.items()), frozenset(fixed.items()),
-                   len(build.units))
+            key = _question_key(build, dep)
             if key in deferred:      # the same question shape already needs the exact search
                 rest.append((len(dep.packages), n, dep, pkg, closing))
                 continue
@@ -365,9 +363,7 @@ def _complete(p, pairs, orders):
                 return
             if build.taken(dep.id, pkg):
                 continue
-            fixed = build.assign.get(dep.id, {})
-            key = (frozenset(dep.packages.items()), frozenset(fixed.items()),
-                   len(build.units))
+            key = _question_key(build, dep)
             solver = solvers.get(key)
             if solver is None:
                 solver = solvers[key] = Solver(p.state, dep, build, requirers,
@@ -377,6 +373,13 @@ def _complete(p, pairs, orders):
                 _add_checked(p, dep, got)
     except Exhausted:
         return   # the safety net; see DECISIONS.md "Rule 4": rule 3 still holds
+
+
+def _question_key(build, dep):
+    """Deployments with equal keys ask the completion the same question: the same
+    versions run, the same plan upgrades there, and the same number of plan units."""
+    fixed = build.assign.get(dep.id, {})
+    return (frozenset(dep.packages.items()), frozenset(fixed.items()), len(build.units))
 
 
 def _add_checked(p, dep, got):
