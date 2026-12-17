@@ -142,6 +142,8 @@ Order of the plan below: ecosystems, versions (plain, wren, heron, crane), plans
 - [ ] 112. Data volume as stage 1 (a package is eco+name; 100 packages, 3,000 releases, 600 advisories, 30 packages per deployment) | full-size run
 - [ ] 113. Stage folder: complete service from stage-1 code, stage-1 requirements still hold (R16 exact Bearer, error shapes, check order, caller table incl. new endpoints) | stage-1 edges re-run
 - [ ] 114. A plan's decision quality is measured by the simulator (not by the auditor) | n/a note only
+- [ ] 115. After a successful open the exposures-ecosystem select starts at `""` (all ecosystems) (tester's rule from the dispatch) | locator value after open, also after a failed then successful open
+- [ ] 116. At 375 px the page does not scroll sideways (scrollWidth <= innerWidth) and the controls and summary-risk sit inside the viewport (tester's rule from the dispatch) | browser at 375 px, before and after open
 
 ## Ambiguities (readings, and the reading I will audit against unless ruled otherwise)
 
