@@ -27,3 +27,7 @@ Basis: auditor reading at 9e19312 (audit/stage-4.md, D1–D20). R1–R20, Q1–Q
 **S12 (D15) dashboard.** Nothing new required; an accepted exposure is never `overdue` (spec). "accepted until n" and leaving accepted ones out of Act first are improvements (notes, not findings).
 
 **S13 check orders.** POST /acceptances: token, caller, body 422 (incl. until < day), key 422, repeated key, stale_time, 404 deployment (unknown or other team's), 409 not_exposed. Amendment/withdrawal/flag: token, caller (feed), path, body 422 (incl. `since` out of 0..day, amendment with neither ranges nor severity), key, repeat, stale_time, 404 unknown advisory, then state refusals (S6). Late scans: up to 14 lower accepted, 15 lower → 409 stale_time; all other kinds keep §3. Confirmed.
+
+## Additions
+
+**S13 corrected (auditor, 03:2x).** Relied on §4: "A request is checked in this order…: the token, what the caller may do, the ids in the path, the body, a repeated key (§12), `stale_time` (§3), then the state the request needs" and "An unknown id in a path is `404 not_found`". The advisory id in POST /advisories/{id}/amendments, /withdrawal and /exploited is a path id. Order: 401, 403, 404 unknown advisory, 422 body, key, repeat, stale_time, then state refusals (S6). So unknown advisory + invalid body → 404; unknown advisory + stale day → 404. POST /acceptances unchanged (its deployment is in the body: 404 after stale_time).
