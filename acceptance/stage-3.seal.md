@@ -2,7 +2,7 @@
 
 - Suite: `tester/stage-3/` (stage-1 and stage-2 tests stay in force, adapted to records with `requires` and `via`), 701 tests; 120 of them are new for stage 3: test_requires 61, test_asof 49, test_upgrade3 8, test_scale3 2, and 1 in test_restart.
 - Digest (SHA-256 of the file list):
-  `bc8d11d8e63dda37745f47790cfb39d90607e8708761008fbd408f1011836efc`
+  `ae7880e120b2643bfe18960cb4d13eb23b262d6ea03faaa55361d8fed02e1008` (amendment 2)
   computed with `cd stage-3 && find . -type f -not -path "*/__pycache__/*" -not -path "*/.claude/*" | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256`
 - Run: `run.sh <stage-folder>`. Group A runs the functional tests and the dashboard; group B runs restart and full size (scale, scale2, scale3). The suite has a 600 s watchdog.
 - Written from stage-3.md, rulings P1–P11 and the auditor's reading at 8d7cdd3. No code had been seen. I had not opened test/world_3.py or held.py.
@@ -102,3 +102,12 @@ Short names used below:
 - New digest `bc8d11d8e63dda37745f47790cfb39d90607e8708761008fbd408f1011836efc`; 701 tests.
 - No product code had been seen.
 - Auditor's 117 is covered by A test_past_via_uses_releases_published_by_then, and 118 by RS (audit 1a33a03), as are both rules of P12.
+
+## Amendment 2 (00:40)
+- Auditor corrected obligation 117 at 9e40caa. A scan of a version never released is 409 unknown_release (stage-1 §8), so a deployment cannot run a version before its release exists.
+- Two tests wrongly expected such a scan to be accepted:
+  - A test_past_via_uses_releases_published_by_then now has the release with requires on day 4 and the first scan running it on day 5. The scan on day 3 is 409 unknown_release. As of days 2–4, via is [libz]; as of day 5 and after, it is [app]; opened_day stays 2.
+  - R test_via_follows_the_running_version_and_scans now expects the scan of heron app 3.0 (never released) to be 409 unknown_release, with via unchanged.
+- The oracle (lib.py Model.scan) now asserts that every scanned version is released. A test that breaks this rule fails with "TEST BUG, not a finding".
+- New digest `ae7880e120b2643bfe18960cb4d13eb23b262d6ea03faaa55361d8fed02e1008`; still 701 tests.
+- No product code had been seen.
