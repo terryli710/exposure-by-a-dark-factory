@@ -112,8 +112,11 @@ Abbreviations: A = test_amend, S = test_since, L = test_late, K = test_known, C 
 | 95 | D (carried) and D::test_accepted_and_amended_rows |
 | 96 | the auditor proves this: RUN.md read by hand (the suite starts the service with run.sh, not with RUN.md) |
 | 97 | no suite test: these are the carried measurements (KL1 csp4, trap_cyc, export R15, import). They are run and reported with the verdict on the first offer |
+| 98 | U4::test_import_stage3_export_reads_and_replays (as_of on every day of both documents) — added by the auditor at 83082bd, after the seal; tests unchanged |
+| 99 | U4::test_stage3_import_scan_floor_and_window — added at 83082bd |
+| 100 | U4::test_stage4_own_export_import_keeps_stage3_floor — added at 83082bd |
 
-With a test: 94 (1–62, 64–95). Without a test: 3. Of these, 63 is a note that no rule requires, 96 is for the auditor to prove, and 97 is a verdict measurement.
+With a test: 97 (1–62, 64–95, 98–100). Without a test: 3. The digest is unchanged by the three added rows. Of these, 63 is a note that no rule requires, 96 is for the auditor to prove, and 97 is a verdict measurement.
 
 ## Rules this suite tests that the reading does not list as obligations
 
