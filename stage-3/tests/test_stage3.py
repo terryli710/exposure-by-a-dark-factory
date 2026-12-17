@@ -393,3 +393,51 @@ def test_scan_entry_with_odd_ecosystem_is_422(c):
         body = {"day": 0, "packages": [{"ecosystem": eco, "package": "libz",
                                         "version": "1.0.0"}]}
         assert post(c, "/deployments/d1/scans", body, "tok-scan").status_code == 422, eco
+
+
+# ---- days without an upper bound (R8; fix request F1 on aa61f7b) ----------------------
+def test_days_beyond_64_bits_close_and_read_back(c):
+    big, huge = 2 ** 63 + 5, 2 ** 64 + 5
+    rel(c, "libz", "1.0.0")
+    rel(c, "libz", "2.0.0")
+    adv(c, "A1", "libz", "2.0.0", severity=50)                    # 90 days to fix
+    assert scan(c, "d1", [("libz", "1.0.0")], day=1).status_code == 200
+    # F1: closing an exposure on day 2^31 answered 500 and was not applied
+    r = scan(c, "d1", [("libz", "2.0.0")], day=2 ** 31)
+    assert r.status_code == 200, r.text
+    s = get(c, "/summary", "tok-ops").json()
+    assert (s["day"], s["open_exposures"], s["risk"]) == (2 ** 31, 0, 0)
+    assert scan(c, "d2", [("libz", "1.0.0")], day=big).status_code == 200      # opens A1
+    assert post(c, "/advisories/A1/exploited", {"day": big + 3}, "tok-feed").status_code == 200
+    assert scan(c, "d2", [("libz", "2.0.0")], day=huge).status_code == 200     # closes it
+
+    def at(x):
+        ex = get(c, "/exposures", "tok-ops", as_of=str(x)).json()["exposures"]
+        s = get(c, "/summary", "tok-ops", as_of=str(x)).json()
+        return ([(e["deployment_id"], e["opened_day"], e["fix_by"], e["exploited"],
+                  e["overdue"]) for e in ex],
+                (s["day"], s["open_exposures"], s["overdue"], s["exploited_open"], s["risk"]))
+
+    def reads():
+        return [at(x) for x in (91, 92, 2 ** 31 - 1, 2 ** 31, big, big + 2, big + 3,
+                                big + 90, big + 91, huge - 1, huge)]
+
+    got = reads()
+    assert got[0] == ([("d1", 1, 91, False, False)], (91, 1, 0, 0, 150))
+    assert got[1] == ([("d1", 1, 91, False, True)], (92, 1, 1, 0, 750))
+    assert got[2] == ([("d1", 1, 91, False, True)], (2 ** 31 - 1, 1, 1, 0, 750))
+    assert got[3] == ([], (2 ** 31, 0, 0, 0, 0))
+    assert got[4] == ([("d2", big, big + 90, False, False)], (big, 1, 0, 0, 250))
+    assert got[5] == ([("d2", big, big + 90, False, False)], (big + 2, 1, 0, 0, 250))
+    assert got[6] == ([("d2", big, big + 90, True, False)], (big + 3, 1, 0, 1, 2500))
+    assert got[7] == ([("d2", big, big + 90, True, False)], (big + 90, 1, 0, 1, 2500))
+    assert got[8] == ([("d2", big, big + 90, True, True)], (big + 91, 1, 1, 1, 12500))
+    assert got[9] == got[8][:1] + ((huge - 1, 1, 1, 1, 12500),)
+    assert got[10] == ([], (huge, 0, 0, 0, 0))
+    # the same after the log is replayed (as on a restart) from an export
+    doc = c.get("/_test/export").text
+    assert c.post("/_test/import", content=doc).status_code == 204
+    assert reads() == got
+    assert c.post("/_test/import", content=json.dumps(json.loads(doc), indent=1)
+                  ).status_code == 204
+    assert reads() == got

@@ -17,7 +17,7 @@ from collections import OrderedDict
 import numpy as np
 
 from . import graph
-from .history import Closed, fix_by_days
+from .history import FIX_CHOICES, Closed, Days, fix_days_of
 
 
 class Refusal(Exception):
@@ -219,6 +219,7 @@ class State:
         self.open = {d: {} for d in self.deployments}
         # dep -> closed exposures (history.Closed), by advisory and package index
         self.closed = {d: Closed() for d in self.deployments}
+        self.day_pos = Days()      # days that opened or closed exposures -> positions (R8)
         self.adv_list = []         # advisory index -> advisory id
         self.adv_pos = {}          # advisory id -> index
         self.pkg_list = []         # package index -> (eco, package)
@@ -316,6 +317,7 @@ class State:
         for v, ids in self.hits.get(adv.package, {}).items():
             if contains(adv.ranges, v):
                 ids.append(adv.id)
+        self.day_pos.note(day)
         for dep_id, dep in self.deployments.items():
             v = dep.packages.get(adv.package)
             if v is not None and contains(adv.ranges, v):
@@ -337,9 +339,10 @@ class State:
         if p is None:
             p = self.pkg_pos[pkg] = len(self.pkg_list)
             self.pkg_list.append(pkg)
-        pos = self.adv_pos
+        pos, dp = self.adv_pos, self.day_pos
         # one opened and closed on the same day was never open at a day's end
-        closed.add_many(day, [(opened, pos[a]) for a, opened in advs.items() if opened < day], p)
+        closed.add_many(dp.note(day), [(dp.pos(opened), pos[a])
+                                       for a, opened in advs.items() if opened < day], p)
 
     def scan(self, dep_id, args):
         # the history keeps every scan: reuse the release's key and text objects
@@ -357,6 +360,7 @@ class State:
             as_released[pkg] = released
         dep = self.deployments[dep_id]
         day = args["day"]
+        self.day_pos.note(day)
         open_dep = self.open[dep_id]
         for pkg in dep.packages.keys() - new.keys():      # no longer runs it
             gone = open_dep.pop(pkg, None)
@@ -449,11 +453,11 @@ class State:
                 if x is None or opened <= x:
                     items.append((adv_id, pkg, opened))
         if x is not None:
-            rows = self.closed[dep_id].open_at(x)
+            rows = self.closed[dep_id].open_at(self.day_pos.last_at_most(x))
             if rows is not None:
-                advs, pkgs = self.adv_list, self.pkg_list
+                advs, pkgs, days = self.adv_list, self.pkg_list, self.day_pos.days
                 for _c, opened, a, p in rows.tolist():
-                    items.append((advs[a], pkgs[p], opened))
+                    items.append((advs[a], pkgs[p], days[opened]))
         items.sort()
         return items
 
@@ -516,11 +520,17 @@ class State:
         d = self.max_day if as_of is None else as_of
         total = overdue = exploited = risk = 0
         if as_of is not None and self.adv_list:
-            sev = np.array([self.advisories[a].severity for a in self.adv_list], dtype=np.int64)
-            expl = np.array([self.advisories[a].exploited_day if
-                             self.advisories[a].exploited_day is not None else d + 1
-                             for a in self.adv_list], dtype=np.int64)
-            fix_days = fix_by_days(sev)
+            # exact for days of any size (R8): only positions and small numbers go to numpy
+            advs = [self.advisories[a] for a in self.adv_list]
+            sev = np.array([a.severity for a in advs], dtype=np.int64)
+            hot_adv = np.array([a.exploited_day is not None and a.exploited_day <= d
+                                for a in advs], dtype=bool)
+            fix_days = fix_days_of(sev)
+            # opened + f < d exactly when opened's position is below the first day >= d - f
+            late_below = np.zeros(sev.shape, dtype=np.int64)
+            for f in FIX_CHOICES:
+                late_below[fix_days == f] = self.day_pos.first_at_least(d - f)
+            xi = self.day_pos.last_at_most(d)
         for dep_id in self.dep_order:
             dep = self.deployments[dep_id]
             crit = dep.criticality if as_of is None else dep.attrs_at(as_of)[0]
@@ -540,12 +550,12 @@ class State:
                     risk += w
             if as_of is None:
                 continue
-            rows = self.closed[dep_id].open_at(as_of)
+            rows = self.closed[dep_id].open_at(xi)
             if rows is None or not len(rows):
                 continue
             a = rows[:, 2]
-            late = d > rows[:, 1].astype(np.int64) + fix_days[a]
-            hot = expl[a] <= d
+            late = rows[:, 1] < late_below[a]
+            hot = hot_adv[a]
             w = crit * sev[a] * np.where(late, 5, 1) * np.where(hot, 10, 1)
             total += len(rows)
             overdue += int(late.sum())
