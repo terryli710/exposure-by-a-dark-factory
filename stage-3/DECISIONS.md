@@ -57,43 +57,104 @@ Contradiction.
 
 **Phases of `planner.plan`.**
 1. Stage-2 ranking. Each pair tries its 3 best versions, with 2000 nodes each.
-2. Zero-cost joins.
+2. Zero-cost joins. Phases 1-2 are heuristics; they stop at `RANKED_SECONDS = 0.25`.
 3. `_complete`, for rule 4. While slots are left, every candidate pair not on the plan (in
-   window, not frozen, with an allowed version that closes an exposure) is first checked
-   for a version that rule 3 allows alone (no search; about 20 us a pair). Then it is
-   searched over all its distinct versions with no node limit, and any allowed set that
-   fits is added.
+   window, not frozen, with a released unyanked version that closes an exposure) is asked
+   for any allowed set that moves the package to a closing version within the slots left.
+   A forced-move search with 16 nodes answers the easy pairs. Every other pair goes to the
+   exact search `complete.Solver` below, which answers yes (the set is added) or no.
 4. Preventive upgrades in spare slots. Each is added alone, and only when rule 3 holds.
 
-**Search limit, and what holds when it stops.** Nodes per placement are limited only in
-phases 1-2, which are heuristics. The completion has no node limit, only a deadline:
-`COMPLETE_SECONDS = 0.55` after the plan started, which protects the 1 s limit (the
-ranked phases stop at 0.25 s).
-- If the deadline stops the completion, the plan returned is the one built so far. It is
-  allowed by rule 3 (every set was checked). Rule 4 can then fail: a pair not yet searched
-  might have had an allowed set. This is the only way rule 4 can fail.
-- Measured (tests/load/adversarial_plan.py): 300 deployments run 30 packages with 100
-  releases each. Every release requires the next 10 packages in a 3-version window, so
-  moving one package forces chains of moves with 3 distinct choices at each step.
-  - MODE=dead: the last package's new releases need a package nobody runs, so no allowed
-    set exists. Each search fails only deep in the chain, and the completion stops at its
-    deadline. The plan (0.56 s) is empty, which is right here.
-  - MODE=live: with 1000 slots the plan moves 33 deployments x 30 packages = 990 (the next
-    set needs 30 more). With 18 slots and 1 slot it is empty, which is right: a 30-upgrade
-    set does not fit.
-  Each plan took 0.56-0.57 s.
-  - MODE=mixed: dead, plus one late deployment with a low-ranked exposure that a single
-    upgrade closes. Its upgrade is on the plan (the singleton sweep checks every pair
-    before any search).
-- **Where rule 4 can still fail.** Take a pair that needs two or more upgrades together,
-  late in deployment order and ranked low, behind trap pairs whose searches use up both
-  deadlines. Its set could be missed while a slot is left. I have not built this case.
-  It needs data built against the search. Random data at full volume finishes the
-  completion far below the deadline (NOTES.md). Tried and dropped: branching on the
-  forced package with the fewest choices. The dead chain still ran to the deadline,
-  because the time goes to the 9,000 pairs, not to the depth of one search. Next step:
-  arc consistency on each deployment's version domains, shared between deployments that
-  run the same versions, so that a trap pair fails without a search.
+## Rule 4 completion: exact search per deployment (app/complete.py; fix F2 on aa61f7b)
+aa61f7b searched each pair depth-first under a deadline and was exponential on the
+dead-chain traps (tester's d299 pa/pb, auditor's trap3 zzz, tester's libz case behind
+the ranked phase's 3 versions). The completion is now a different method, not a
+different constant.
+
+**Model.** For one deployment and the plan so far, each package it runs is a variable.
+Its values: "stays" (the version run), and each released, unyanked, newer version whose
+requirements name only packages the deployment runs (P2). A package the plan already
+moves here has just that version. Values x=a, y=b are compatible when both stay, or else
+when a's requirement on y (if any) holds for b and b's on x holds for a. An assignment
+with every pair compatible is exactly an assignment rule 3 allows (the requirement half;
+slots are a cost). Cost of a value: 1 for a moved plain package, 1 for a non-plain
+(package, version) unit the plan does not already use, else 0.
+
+**Method (`Solver.find(pkg, closing, room)`).**
+1. Work on the connected part of the requirement graph around pkg. Packages outside it
+   stay; no requirement links them to anything that moves.
+2. Arc consistency (AC-3) on the whole part, once per solver: drop every value that has no
+   compatible value in some neighbour. A dropped value is in no allowed set, so this is
+   exact, and it is polynomial: each arc is revised at most once per value removed from a
+   neighbour. On the dead chains it empties every moved value at once, so all 9,000 trap
+   pairs fail with no search.
+3. Restrict pkg to its closing versions, keeping the first closing version of each
+   version class that survived (2), and check the forced-move cost bound
+   (`_least_cost`). If pkg moves, every package that all of pkg's remaining values
+   require at a version other than the one run must move too, transitively. The sum of
+   their cheapest moved costs is a lower bound. Above `room`, the answer is no with no
+   propagation. This settles the "set too big for the slots left" pairs of the live chain.
+4. Propagate from pkg. Then maintain-arc-consistency search: branch on the package with
+   the fewest values among those the "everything else stays" assignment breaks, trying
+   stay first, then free, then the oldest; propagate after each choice; cut when the sum
+   of the cheapest costs left exceeds `room`. A complete assignment with no broken pair
+   and a cost within room is returned.
+*Version classes* (as before): versions with the same requirements, the same place among
+every bound any release requires of the package, and the same cost pass the same checks.
+Exchange one for another in any allowed set and it stays allowed. The target takes the
+first *closing* version of each class: a class may hold closing and non-closing versions.
+*Monotonicity* (one pass is enough, memo is sound). If a pair has no allowed set given
+plan P, it has none given any plan P' that contains P. An allowed S for P' would give the
+allowed set S ∪ (P'_dep \ P_dep) for P, because the same final versions pass the same
+checks and costs only grow. So a "no" for room r stays no for any room <= r, and a found
+set stays valid while it fits (both are memoised per (package, closing versions)).
+*Sharing.* One solver serves every pair of a deployment while the plan's units and this
+deployment's fixed upgrades do not change. It also serves every deployment with the same
+run map, the same fixed upgrades and the same unit count: those questions are the same.
+
+**Why a clock remains, and what is then true.** Finding an allowed set within a cost
+is NP-hard in general. Graph 3-colouring encodes into it: a package per vertex, with
+versions 1-3 as colours, and a package per edge, with one version per allowed colour pair
+that requires each endpoint at exactly that colour (ranges [c, c+1)), and a target
+whose closing version requires, through helper packages of 10 requirements each, every
+edge package at a moved version. An allowed set moving the target is a proper colouring. So no method is polynomial on
+every input unless P = NP, and I cannot prove that a clock is never reached within the
+stated limits (30 packages per deployment, 3,000 releases, 10 requirements per release).
+The clock stays only as a safety net: `COMPLETE_SECONDS = 0.8` after the plan started,
+checked once per arc revision and every 64 search nodes.
+- If it is reached, the plan returned is the one built so far. Rule 3 holds (every set
+  was checked). Rule 4 can fail only for pairs not yet answered.
+- What it would take: a deployment whose requirement graph, after arc consistency and
+  the cost bound, still needs an exponential search. That means a 3-colouring-like
+  instance within 30 packages and 10 requirements per release, which MAC settles in
+  milliseconds at that size. It would also need 300 distinct run maps, since equal run
+  maps share one solver. I have not built such a case. Every case in the measurements
+  below finishes far from the net, with the completion answering every pair.
+
+**Measured** (container --cpus 2 --memory 3g, machine load 1.6-3.4; 5a71948 code):
+| case | plan worst | result |
+|---|---|---|
+| tests/load/rule4_traps.py MODE=pair (d299 pa/pb behind 299 dead chains) | 0.312 s | expected set, slots 1000 and 3 |
+| MODE=three (zzz api/libz/worker) | 0.313 s | expected set |
+| MODE=pair VARY=1 (each deployment its own versions) | 0.493 s | expected set |
+| MODE=three VARY=2 (no two run maps equal) | 0.490-0.494 s | expected set |
+| audit/tools/trap3.py <url> 1 30 | 0.265 s | zzz api 2.0.0, libz 1.1.0, worker 2.0.0 |
+| tests/load/adversarial_plan.py dead / live / mixed | 0.30 / 0.33 / 0.31 s | 0 / 990 (33 x 30) / 1 |
+| live with 18 and 1 slots | 0.33 / 0.25 s | empty: a 30-upgrade set does not fit |
+| full volume, hot crane quarter | 0.034 s | |
+Before the cost bound, live with 18 slots needed 3.6 s without the net (30 target
+propagations of 0.11 s each); with it, 0.33 s.
+Regression tests (tests/test_rule4.py, in-process): 120 random small worlds per run
+against a brute-force oracle that tries every set on every deployment (rule 3 and rule 4),
+once as shipped and once with the forced-move search off (every pair through the exact
+search); the tester's libz case (expects libz 2.0.0, also with both clocks at 0); a
+small dead chain with a pa/pb pair at the end.
+
+**A scan behind a plan (auditor note on aa61f7b).** Requests share one lock, so a
+request that arrives during a plan waits for it. The plan holds the lock for its whole
+run, at most the net's 0.8 s plus the final checks, and 0.49 s on the worst trap. Measured:
+a scan sent 50 ms into a 0.467 s trap plan answered in 0.405 s. The 2.6-3.0 s scans the
+auditor saw were behind a probe with the deadline raised to 20 s.
 
 ## Reading the past: as_of (app/state.py, app/history.py, rulings P4-P6, P11, P12)
 - Validation order (P4). `as_of` is checked after token, caller, path id, limit and after.
@@ -103,8 +164,14 @@ ranked phases stop at 0.25 s).
   - every scan record of a deployment (`Deployment.scans`, `scan_days`), sharing the
     package-key objects and the released text objects;
   - (criticality, windows) by the day it applies from (`attrs`);
-  - closed exposures in `history.Closed` (int32 rows: closed day, opened day, advisory
-    index, package index, 16 bytes each, ordered by closed day).
+  - closed exposures in `history.Closed` (int32 rows: closed position, opened position,
+    advisory index, package index, 16 bytes each, ordered by closed day). Days have no
+    upper bound (R8; fix F1 on aa61f7b, where a day >= 2^31 answered 500). Rows hold
+    positions in `history.Days`, the ascending list of distinct scan and advisory days.
+    There are at most as many as accepted requests, so a position fits in int32. The day
+    itself is any Python int. Reads at x use the last position at or before x; overdue
+    uses the first position at or after x - fix days. Both are exact comparisons of days.
+    Tested at 2^31, 2^63+5 and 2^64+5, through export and import.
 - An exposure was open at the end of day x when opened <= x < closed. Exposures still open
   count when opened <= x. The version and via come from the scan in force at x. `exploited`
   means exploited_day <= x. P12 holds without extra state: a scan names only released

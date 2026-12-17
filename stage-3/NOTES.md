@@ -1,10 +1,24 @@
 # builder notes — stage 3
 
 State: stage 3 opened 00:12 (ends 03:42). stage-3/ = copy of accepted stage-2 05f0c74
-(commit dad0f78). Features + tests 8c6d2d8; N2 + history c03b652; docs/load scripts fbc2d67.
-Harness on fbc2d67 (checks/builder-s3-a) and db674ed (checks/builder-s3-b): claimed
-stage 3. Offered: the commit after db674ed (docs only). Waiting for lead's verdict;
-leave stage-3/ alone while it is judged.
+(commit dad0f78). First offer aa61f7b REJECTED (rejection 1, against-code count 1):
+- F1 (R8): day >= 2^31 closing an exposure answered 500 (int32 days in history.Closed).
+  Fixed 7cefac5: rows hold positions in history.Days; regression test
+  test_days_beyond_64_bits_close_and_read_back (2^31, 2^63+5, 2^64+5, with replay).
+- F2 (P3 rule 4): completion was a depth-first search under a deadline, exponential on
+  dead-chain traps (tester d299 pa/pb, tester libz past TRY_VERSIONS, auditor trap3 zzz).
+  Fixed 5a71948: complete.Solver (AC-3 + forced-move cost bound + MAC, shared per run map);
+  tests/test_rule4.py (brute-force oracle, both trap cases), tests/load/rule4_traps.py.
+- Auditor note: scan behind a long plan. Plan holds the lock <= 0.8 s net; measured a
+  scan 0.405 s behind a 0.467 s trap plan.
+Second offer: the docs commit after 5a71948. Then leave stage-3/ alone while judged.
+Known limit candidate (in DECISIONS "Rule 4 completion"): the 0.8 s clock is a safety
+net not proven unreachable (problem NP-hard via 3-colouring); not reached on any case.
+Export at full volume (207 MB): 0.53-0.66 s at load 2.6-3.4; in-process 0.25 s (dumps
+0.2 s), the rest is the transfer. Not changed.
+Quality (outside the repo, run/builder): loss split by cause; prev2 (skip preventive
+targets with upper-bounded requirements) 250.2 vs offer 209.4 total quarter score, not in
+this revision.
 Simulator runner and the starting-policy stand-in (measurement only, outside the folder):
 run/builder/run3.py, run/builder/s3start (image builder-s3start).
 

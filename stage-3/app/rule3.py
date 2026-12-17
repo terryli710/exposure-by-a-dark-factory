@@ -22,8 +22,9 @@ on the path that follows it, so the search is complete (DECISIONS.md, "Rule 4").
 Versions of one package that behave alike for every check (same requirements,
 between the same bounds of every range any release requires of the package, same
 slot cost) are tried once: one can replace the other in any allowed set.
-The search stops (Exhausted) at Build.deadline (time.monotonic), which protects the
-one-second limit; see DECISIONS.md "Rule 4" for what the plan is then.
+Phases 1-2 of the plan use it with node limits and stop (Exhausted) at
+Build.deadline. Rule 4's completion uses it only for 16 nodes a pair, then the exact
+search of complete.py (DECISIONS.md "Rule 4 completion").
 """
 import time
 from bisect import bisect_left, bisect_right

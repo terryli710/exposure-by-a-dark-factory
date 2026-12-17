@@ -12,7 +12,8 @@ are left. With requirements (stage 3, rulings P2/P3) an upgrade may need other
 upgrades of the same deployment with it, so each pair is placed through
 rule3.DepSearch, which adds only sets rule 3 allows. Then zero-cost joins, then a
 completion pass for rule 4 (`_complete`): while slots are left, every candidate
-pair not on the plan is searched for any allowed set that closes an exposure.
+pair not on the plan is asked for any allowed set that closes an exposure, by an
+exact per-deployment search (complete.Solver; DECISIONS.md "Rule 4 completion").
 
 Each pair is valued over a horizon of D = gap + LOOKAHEAD days, where gap is the
 number of days to the deployment's next window that is not frozen: the weight an upgrade removes
