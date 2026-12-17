@@ -37,3 +37,9 @@ Basis: auditor reading at 0d873ce (audit/stage-1.md, A1–A18). Rules of ruling:
 **R17 (A17)** unknown routes/methods: 404 (or 405) with the error shape; never 5xx. Not a failure unless 5xx.
 
 **R18 (A18)** every accepted scan sets `last_scan_day` to its day, even when the list is unchanged.
+
+## Additions after tester's seal (b561617)
+
+**R19** A request whose response never reached the client because the container was killed, retried with the same key and body, must get the response the service produced for it (for a release that was stored: the original 201, not already_released). Relied on: §12 "Repeating a request with the same key and the same body returns the first response again ... and changes nothing" and "A repeat is recognised after a restart of the container (§2)". The effect and its remembered response are stored atomically. Tester's reading confirmed.
+
+**R20** §13 "An import of a document the service did not produce is 422 validation_failed and changes nothing": garbage, `{}`, `[]`, a reset body, a `{teams:[],deployments:[]}` document and a truncated export each → 422 with no state change. Tester's reading confirmed.
