@@ -59,3 +59,4 @@
 - auditor partial aa61f7b (3536953): rule-4 search exponential on traps (20 s deadline still misses); F1 reproduced; note: scans 2.6/3.0 s during its probe (load). Passed to builder as addition.
 - 02:11 builder offer 14ac806 (F1 day positions; F2 exact completion via AC + bound + search, 0.8 s net). Sent to both judges.
 - lead check clean clone 14ac806: claimed stage 3 (checks/lead-s3-14ac806/report.json).
+- 02:17 auditor interim: 14ac806 REJECT, G1 rule-4 net hit on planted random CSP (csp4.py). Counted against-code #2 (2 of 2). Stage-3 rejections: 2. Same finding twice -> approach change (CDCL). Tester called off -> partial.
