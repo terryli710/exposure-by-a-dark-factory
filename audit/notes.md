@@ -21,3 +21,7 @@ fedf8af judged: REJECT (only finding: Bearer leniency vs R16, api.py:10). Notes 
 - No open findings yet.
 - Rulings Q1-Q9 (plan/rulings-2.md) all match my defaults B1-B19; no change to audit/stage-2.md needed. (f) token in URL is only a note. Still waiting for the tester's seal and a builder revision hash.
 - Added obligations 115 (select starts at "" after open) and 116 (375 px no sideways scroll, controls and summary-risk in viewport) from the tester's seal 777b68f.
+- Q10 (refresh uses the token that last opened successfully + current filter; token edited after opening is used only by open; assumption, not a rejection ground) and Q11 (375 px: no horizontal page scroll, all controls inside the viewport; rest judged by hand at 1280 px) received. Seal 777b68f; builder started stage-2/ from c7e3534 (022813c).
+- Full stage-2 spec text is in /Users/Shared/dark-factory/workspace/run/auditor/spec2_msg.txt (extracted from room-messages.json message 2fe05a6f).
+- audit/tools/vers.py (7770515): own grammars + orders of plain/wren/heron/crane, fixed tables, crane cross-check by a second loop implementation; `python3 -I vers.py` prints "selftest ok".
+- NEXT (before a revision arrives): oracle2.py = oracle.py + ecosystem field, yanks, freezes, shared slots (rule 3/4 with vers.py), stage-1 import; edges2.py for version pairs over HTTP (release uniqueness, scan lookup, yank, ranges) and the 64-char limit; dashboard walk script (playwright) + RUN.md by hand.
