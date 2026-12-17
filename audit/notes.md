@@ -13,3 +13,9 @@ fedf8af judged: REJECT (only finding: Bearer leniency vs R16, api.py:10). Notes 
 ## bcbb4a1 judged: ACCEPT (preventive planner step rules 3/4 verified by oracle seeds 21-23 + fullsize 7,8; plan <= 71 ms at worst shape; pyc gone). Containers removed. Waiting for lead.
 
 ## c7e3534 judged: ACCEPT (app/ and Dockerfile identical to bcbb4a1; RUN.md test commands work by hand: 14 passed + 3 in-image). Containers removed. Waiting for lead.
+
+## Stage 2 (opened 22:39 PST, ends 00:24)
+- State: read the spec; audit/stage-2.md committed at a44c465 (114 obligations, B1-B20, T1-T13). Ambiguities sent to lead+tester (message c1f0fb8b).
+- Waiting for: plan/rulings-2.md, tester seal, builder revision hash (builder starts after the tester's seal, from c7e3534 code).
+- To do on a revision: git archive the hash into auditor/revN, build image, run on 18400 (--cpus 2 --memory 3g, name auditor-*); extend tools/oracle.py + edges.py for ecosystems (plain/wren/heron/crane orders), yanks, freezes, shared slots, stage-1 import (export from a c7e3534 container, import into stage 2, replay old keys byte-equal); full-size run; kill/restart; concurrency; fuzz; RUN.md by hand + real browser dashboard (phone+desktop, all states, screenshots in audit/screens/stage-2/); verdict audit/verdicts/stage-2-<fullhash>.md.
+- No open findings yet.
