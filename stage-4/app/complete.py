@@ -30,11 +30,14 @@ bound and for the clock that only guards the one-second limit.
 import time
 from bisect import bisect_left, bisect_right
 
+from . import lsearch
 from .cdcl import CDCL
 from .rule3 import Exhausted, in_range
 
 MAC_NODES = 200     # search nodes before a question goes to the conflict-learning search
 MAC_WORK = 20000    # value checks the arc-consistent search may spend before that
+LS_STEPS = 3000     # local-search steps (lsearch.py) before the conflict-learning search
+LS_SECONDS = 0.05   # and at most this long for one question
 
 
 class _Budget(Exception):
@@ -309,7 +312,11 @@ class Solver:
         try:
             got = self._search(dom, room)
         except _Budget:
-            got = CDCL(dom, room, self.deadline).solve()
+            now = time.monotonic()
+            got = lsearch.search(dom, self.nbr, room,
+                                 min(self.deadline, now + LS_SECONDS), LS_STEPS)
+            if got is None:
+                got = CDCL(dom, room, self.deadline).solve()
         finally:
             self.work_limit = None
         if got is None:

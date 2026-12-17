@@ -179,6 +179,16 @@ class Rule4Oracle(unittest.TestCase):
         finally:
             planner.QUICK_NODES, complete.MAC_NODES = old
 
+    def test_random_worlds_with_the_learning_search_alone(self):
+        """As above with the local search (lsearch.py) off too: cdcl.CDCL alone stays
+        exact, so whatever the local search does not find is still found."""
+        old = planner.QUICK_NODES, complete.MAC_NODES, complete.LS_STEPS
+        planner.QUICK_NODES = complete.MAC_NODES = complete.LS_STEPS = 0
+        try:
+            self.test_random_worlds_against_brute_force()
+        finally:
+            planner.QUICK_NODES, complete.MAC_NODES, complete.LS_STEPS = old
+
 
 class Rule4Traps(unittest.TestCase):
     def test_version_past_the_three_best(self):
@@ -337,6 +347,44 @@ class Rule4Planted(unittest.TestCase):
                     finally:
                         w.close()
         print(f"\nRule4Planted (KL1): a set closing q00 found in {len(found)} of 18: {found}")
+
+
+class Rule4LocalSearch(unittest.TestCase):
+    """lsearch.py (KL1): what it answers keeps every pair and the room; it may answer
+    None (then cdcl.CDCL runs), never a broken set."""
+
+    def test_answers_keep_rule_3_and_the_room(self):
+        from app import lsearch
+        from app.complete import _Val, _compatible
+        rng = random.Random(11)
+        answered = 0
+        for _ in range(300):
+            names = [f"x{i}" for i in range(6)]
+            dom, nbr = {}, {x: set() for x in names}
+            for j, x in enumerate(names):
+                vals = [_Val(0, False, {}, 0)]
+                for ver in range(1, 5):
+                    reqs = {}
+                    for y in rng.sample([m for m in names if m != x], 2):
+                        lo = rng.randrange(0, 4)
+                        reqs[y] = (lo, lo + 2)
+                        nbr[x].add(y)
+                        nbr[y].add(x)
+                    vals.append(_Val(ver, True, reqs, 1))
+                dom[x] = vals if j else vals[1:]      # x0 must move
+            room = rng.randrange(1, 6)
+            got = lsearch.search(dom, nbr, room, time.monotonic() + 1, 2000)
+            if got is None:
+                continue
+            answered += 1
+            self.assertEqual(set(got), set(names))
+            self.assertTrue(got["x0"].moved)
+            self.assertLessEqual(sum(a.cost for a in got.values()), room)
+            for x in names:
+                self.assertIn(got[x], dom[x])
+                for y in nbr[x]:
+                    self.assertTrue(_compatible(x, got[x], y, got[y]))
+        self.assertGreater(answered, 50)
 
 
 class Rule4Starving(unittest.TestCase):
