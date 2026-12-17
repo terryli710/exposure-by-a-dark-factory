@@ -1,0 +1,28 @@
+05f0c74fe50a865fd66a810118c8a2c0feffd7f0
+
+Stage 2 accepted 2026-12-17 00:11 PST (opened 2026-12-16 22:39).
+
+Evidence
+- tester ACCEPT 05f0c74: acceptance/verdicts/stage-2-05f0c74fe50a865fd66a810118c8a2c0feffd7f0.md (commit 859e2c6). Sealed suite digest 74ba0d0d… 580/580 on a fresh no-cache clone; check command claimed stage 2; dashboard every state at 375/1280 px; full size with 50 in flight: scan max 0.051 s, plan 0.118 s, import 0.338 s.
+- auditor ACCEPT 05f0c74 (covers 698faba): audit/verdicts/stage-2-05f0c74fe50a865fd66a810118c8a2c0feffd7f0.md (commit b83f4cc). 116/116 obligations with evidence; oracle seeds 1-4 with restarts equal; fullsize (300 deps, 3000 releases, 20806 requests) equal; stage-1 import replay 1355 bad 0; no 5xx.
+- lead check command on clean clone of 05f0c74: "claimed stage: 2 on the shipped checks" (checks/lead-s2-05f0c74/report.json).
+- accept-check 2 05f0c74… → "complete: stage 2 at 05f0c74…", exit 0.
+
+Revisions
+- 2a7713b first offer: ACCEPT by both (tester 7dfc756, auditor b9d0824). Rejections in this stage: 0 (0 on data built against the code).
+- 698faba improvement attempt 1: freeze gap counts to the next unfrozen window day; open exposures stored as opened days, fix_by/version derived on read (faster import).
+- 05f0c74 dashboard fixes of auditor screen notes: fleet hidden when service unreachable (as DESIGN.md says), empty-state text once outside `exposures`, "1 day" singular.
+- Attempt 2 not used (no cause with a gain left that the time allowed; shared greedy measured no gain).
+
+Decision quality (tester, fixed 16-quarter measure set)
+- 2a7713b: mean 51.9, worst 20.7.
+- 698faba / 05f0c74: mean 51.9, worst 20.7 (6 equal, 4 lower, 6 higher loss, all < 0.5%); 0 quarters worse than start. Paper scenario T4 (freeze) 200 → 60 (best); T1–T6 all at paper best.
+- Worst quarters share: small fleets, few slots, long sparse quarters (tiny_shift 20.7, sparse_long 27.6, small 30.9).
+
+Known limits: none.
+Open notes (not findings), first work items of stage 3:
+- N1 plan time with many freezes: 1229 freezes on each of 300 deployments → plan 0.96 s (inside 1 s, over half; built against _next_gap). Merge freezes per deployment into intervals.
+- N2 import on built-against hot-crane data 6.2–9.2 s under load 6–9 (inside 10 s, over half); random full 4.5–4.8 s. Snapshot + log tail if still needed.
+- N3 dashboard (auditor): Act-first items jump to/highlight their row and say "8 of 120"; on phone put filter and state counts above Act first; keep layout while refreshing from an error and show the age of the numbers.
+- Carried from stage 1: global lock; exception path rebuilds under the lock; log only grows.
+Assumptions: rulings Q1–Q11 in plan/rulings-2.md (Q10 refresh token is an ASSUMPTION; Q8(f) token in URL is a note); stage-1 rulings R1–R20 continue.

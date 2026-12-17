@@ -44,3 +44,8 @@
 - auditor ACCEPT 2a7713b (b9d0824). screen notes: stale fleet shown under unreachable error (DESIGN.md says none), doubled empty text, "1 days". -> builder dashboard-only fix on top of 698faba by 00:15.
 - 00:00 builder offer 05f0c74 (698faba + dashboard notes). Final. Sent to both judges.
 - lead check on clean clone 05f0c74: claimed stage 2 (checks/lead-s2-05f0c74/report.json). Waiting on both verdicts for 05f0c74.
+- tester ACCEPT 05f0c74 (859e2c6), 580/580; quality 698faba = mean 51.9 worst 20.7 (same as 2a7713b, T4 200->60). Note: plan 0.96 s with 1229 freezes/deployment x300 (built against _next_gap) -> stage-3 item. Waiting auditor.
+
+## Stage 3
+- opened 2026-12-17 00:12 PST, ends 03:42 (3h30). Up to 4 improvement attempts. Rejections: 0 (0 against-code).
+- stage 2 accepted 00:11 at 05f0c74 (accept-check exit 0). Opening sent to tester+auditor (builder told to wait for seal).
