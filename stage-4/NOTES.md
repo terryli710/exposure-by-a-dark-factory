@@ -1,10 +1,24 @@
 # builder notes — stage 4
 
-State (06:10): 4be71fa was REJECTED (auditor KL1, against-code 1 of 2). Lead's fix requests:
-c543311c (change approach, screen notes), fdaf9fc9 (tester partial: KL1 under load, RUN.md
-test command without numpy, reset memory, speed notes) and cee15814 (go on; offer by 06:25;
-at the net never 0 upgrades; D4.8 proof). Fix revision committed 62c52d8, 872818a, f31840d and
-the docs commit after them; offered to auditor+tester+lead; waiting for verdicts.
+State (06:25): 4ee6748 REJECTED by the auditor (KL1, against-code 2 of 2; verdict 09c2a17).
+Lead's fix request c2c8eb2f: revision 3 = 4ee6748 + withdrawn count fix + KL1 known limit here
++ anything from the tester's partial. KL1 is a KNOWN LIMIT: no more work on it this stage.
+
+## Known limits
+- KL1 (rule 4, obligation 79). Sentence: stage-3 rule 4, "A plan's upgrades take fewer than
+  `slots` slots only when no set of upgrades of one deployment, which rule 3 allows to be
+  added to the plan together, would close an open exposure." Shape: planted random
+  constraint instances built against the code (csp4: 30 packages, V 80-100 versions, width
+  25 %, moved 50 %, K 3-6 requirements). Numbers: `python audit/tools/csp4.py URL 5 30 90 25
+  50 4` -> plan 0.713 s, 0 upgrades, planted set of 17. The auditor's 24-case grid (seeds 3 and
+  5, V 80/90/100, K 3..6) closes 16, 18, 19 and 20 of 24 depending on the process (loads
+  3.5-5.5). My grid closes 26 of 30 and the tester's ten 4, 6 and 7 of 10 (DECISIONS D4.8 Grid).
+  Each miss stops at the net (0.71-0.77 s) with 0 upgrades. It does not happen on full-size
+  random or simulator data (auditor: r34, trap3, fullsize4). Cause: the question is
+  NP-complete (D4.8 proof), and these instances take leading SAT solvers 9-45 s. Rule 3 always
+  holds at the net. Command: `python audit/tools/csp4.py http://127.0.0.1:<port> <seed> 30 <V>
+  25 50 <K>`.
+
 - KL1: lsearch.py and cdcl.py removed; satsearch.py (Glucose 4, order encoding) after MAC.
   D4.8 has the NP-completeness proof, measurements and the grid. Rule4SatSearch test found
   an encoding bug (range below every value of y gave the literal -True), fixed.
