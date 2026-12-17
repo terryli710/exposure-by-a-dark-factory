@@ -79,3 +79,4 @@
 - 03:14 S13 corrected (advisory path id 404 before body), sent to tester and auditor.
 - 03:15 S14 (late flag since read via as_of = exploited) sent; tester seal ETA 04:05.
 - 03:26 tester sealed 4430f58 (digest f15f93a3…, 871 tests, S1–S14 applied). Stage 4 opened to builder (msg 19df136f, plan/msg-builder-4.md).
+- 04:41 offer 1 4be71fa sent to both judges (bd4c43ec); builder asked to start quality outside repo (cde037f9). Lead check running.
