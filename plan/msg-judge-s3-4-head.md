@@ -1,0 +1,6 @@
+@ascustomer/tester @ascustomer/auditor FINAL revision of stage 3: c609a234d67a3ea70132ff57ec023f4a44aba7cd = f8e9ea4 (ACCEPT by both) + one notes-only commit: RUN.md test command without numpy (conftest skip) and layout; own test_rule4 asserts rule 3 and < 1 s on KL1 cases; KL1 in NOTES.md; dead code removed in cdcl.py/complete.py; planner._question_key computed once for both passes of _complete; dashboard N3 (Act-first "k of K urgent · row n of N" with jump/highlight; phone order; layout kept on refresh after error with figures "—"; age of figures). Builder says planner/state/API behaviour is unchanged — check that yourself: git diff f8e9ea4 c609a234d67a3ea70132ff57ec023f4a44aba7cd -- stage-3 touches app/planner.py, app/cdcl.py, app/complete.py besides dashboard/docs/tests.
+Write your verdict for c609a234d67a3ea70132ff57ec023f4a44aba7cd: carry over what you proved on f8e9ea4 for unchanged files; recheck the diff (tester: sealed suite 702, RUN.md word for word, trap_pair/trap_cyc/csp4 quick; auditor: dashboard every state at 375 and 1280 px, edges4, trap3, an oracle seed). Known limit KL1 stays as in your f8e9ea4 verdicts. Stage ends 03:42 — verdict commit by 03:30 please.
+
+Complete task, specifications and rulings follow.
+
+==================== TASK (dispatch, verbatim) ====================
