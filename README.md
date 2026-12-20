@@ -2,9 +2,11 @@
 
 Team Teal Workflow, track `exposure`.
 
-Exposure tells an operations team which of its deployments run vulnerable software and which upgrades to make today. Four coding agents in one Band room built it from one human message, in four stages. No stage was accepted until two independent judges had passed the same commit and the event's check had claimed it on a clean clone.
+Exposure tells an operations team which of its deployments run vulnerable software and which upgrades to make today. Four coding agents in one Band room built it from one human message.
 
-**This run.** One human message at 21:05 PT on 16 December 2026. All four stages accepted by 06:38 the next morning; 586 minutes from the first to the last seat message. Accepted commits `c7e3534`, `05f0c74`, `c609a23`, `38548c4`. Five revisions were rejected before them, and the event's own check had passed every one of the five. A clean clone of the final commit, checked with `harness run --all --mode isolated`, claims every stage, share 1.0. Spend: $143.18 at list prices for 305 million tokens; the seats ran on a subscription, so this is not a bill. The clock never had to ring. Nobody wrote in the room after the first message.
+The build ran in four stages. A stage was accepted only after two independent judges had passed the same commit, and the event's check had claimed that same commit on a clean clone.
+
+**This run.** A human sent one message at 21:05 PT on 16 December 2026. All four stages were accepted by 06:38 the next morning. There were 586 minutes between the first and last seat messages. The accepted commits were `c7e3534`, `05f0c74`, `c609a23`, `38548c4`. Five revisions were rejected before those commits were accepted. Every one of the five had passed the event's own check. A clean clone of the final commit, checked with `harness run --all --mode isolated`, claims every stage with a share of 1.0. At list prices, 305 million tokens cost $143.18. The seats ran on a subscription, so this figure is not a bill. The clock never needed to send a message. Nobody wrote in the room after the first message.
 
 ## Two judges and the event's check, on one commit
 
@@ -17,14 +19,14 @@ Exposure tells an operations team which of its deployments run vulnerable softwa
 
 All four stage folders are unchanged from their accepted commit to the final commit, and the clean-clone check of the final commit claims all four.
 
-- **`tester`** writes its suite from the specification, the rulings and the auditor's list, and commits a SHA-256 digest of it before the first product code of the stage. In every stage the first seal commit is older than the first product commit. A suite may be amended after code exists; each amendment is a new digest with a note saying whether code had been seen (2 to 4 amendments per stage).
-- **`auditor`** runs on a different model (`claude-sonnet-5-5`) from `tester` (`claude-opus-5-5`). It lists every obligation in the specification, how someone outside could see that it holds, and ticks each one with the commit it was seen on. Where a stage has a screen, it starts the service from `RUN.md`, drives the dashboard in Chromium at phone and desktop width through every state the specification names, and opens each screenshot.
-- **The event's check** is run by `lead` on a clean clone of the exact commit before acceptance.
-- `evidence/tools/same-commit` produces the table. It checks that each verdict file's name and first line name the accepted commit and say ACCEPT, that the first seal is older than the first product commit, that every obligation is ticked, that `lead`'s check report names the commit and claims the stage in isolated mode, that the auditor's verdict on the commit points to its screenshots, and that the stage folder has not changed since. It exits 1 otherwise.
+- **`tester`** writes its suite from the specification, the rulings and the auditor's list. It commits a SHA-256 digest of the suite before the first product code of the stage. In every stage the first seal commit precedes the first product commit. The suite may be amended after code exists. Each amendment has a new digest and a note stating whether code had been seen. There were 2 to 4 amendments per stage.
+- **`auditor`** runs on a different model (`claude-sonnet-5-5`) from `tester` (`claude-opus-5-5`). It lists every obligation in the specification and describes how an external observer could verify that each obligation holds. It ticks each obligation and records the commit on which it observed that the obligation held. When a stage has a screen, it starts the service using `RUN.md`, uses the dashboard in Chromium at phone and desktop widths to visit every state named in the specification, and opens each screenshot.
+- **The event's check** runs on a clean clone of the exact commit. `lead` runs it before acceptance.
+- `evidence/tools/same-commit` produces the table. It checks that the name and first line of each verdict file identify the accepted commit and say ACCEPT. It checks that the first seal precedes the first product commit and that every obligation is ticked. It checks that `lead`'s check report identifies the commit and claims the stage in isolated mode. It also checks that the auditor's verdict on that commit points to its screenshots and that the stage folder has not changed since that commit. If any check fails, it exits 1.
 
 ## Every rejection
 
-No rejection is picked out: these are all of them. The event's check passed on every revision in this table.
+This table includes every rejection. Every revision in the table passed the event's check.
 
 | Stage | Rejected revision | By | What was wrong | Fix |
 |---|---|---|---|---|
@@ -42,7 +44,7 @@ No rejection is picked out: these are all of them. The event's check passed on e
 |---|---|
 | ![Dashboard at desktop width](evidence/screens/desktop.png) | ![Dashboard at phone width](evidence/screens/phone.png) |
 
-You need Docker and Python 3. From the repository root:
+Docker and Python 3 are required. Run the following from the repository root.
 
 ```sh
 docker build -t exposure-s4 stage-4
@@ -52,19 +54,21 @@ python3 stage-4/seed_example.py http://localhost:8080
 open http://localhost:8080/dashboard
 ```
 
-Type the operations token `ops-demo` and choose Open. The example is a fleet of 12 deployments in 4 teams on day 40, with amended, withdrawn and exploited advisories, a late scan and two accepted risks. `stage-4/RUN.md` has the rest, including how to remove the container.
+Type the operations token `ops-demo` and choose Open. The example shows a fleet of 12 deployments in 4 teams on day 40. It includes amended, withdrawn and exploited advisories, a late scan and two accepted risks. See `stage-4/RUN.md` for the remaining instructions, including how to remove the container.
 
 ## What it does
 
-Advisories arrive every day, and each deployment can be changed only on certain days. The service records what every deployment reported in its latest scan, matches it against the advisories, sets a day by which each problem must be fixed, and answers once a day which upgrades to make with the slots available. It does not scan machines or install anything: a scanner and a feed report to it, and teams carry out its plans.
+Security advisories arrive every day, but each deployment can only be changed on certain days (its change slots). The service records what every deployment reported in its latest scan, matches those results against the advisories, and sets a day by which each problem must be fixed. Once a day it answers which upgrades to make with the change slots available.
 
-Our own measure of its decisions, with the event's simulator on quarters the code never saw (0 is the specification's starting policy, 100 is no loss): stage 1 mean 49.8, stage 2 51.9, stage 3 70.0, stage 4 66.3. In every measured quarter the accepted version did better than the starting policy. The judges play other quarters.
+It doesn't scan machines or install anything. A scanner and an advisory feed report to it, and teams carry out its plans.
 
-Known limit, recorded in stages 3 and 4: one planning rule (stage 3, rule 4) can be broken on constraint instances built against the code. The judges' full-size random data and the simulator's quarters met it. Details in `accepted/stage-4.txt`.
+We measured its decisions using the event's simulator on quarters the code had never seen. On this scale, 0 represents the specification's starting policy and 100 represents no loss. The mean score for stage 1 was 49.8. The means for stage 2, stage 3 and stage 4 were 51.9, 70.0 and 66.3, respectively. In every measured quarter, the accepted version performed better than the starting policy. The judges play other quarters.
+
+Stages 3 and 4 record a known limit. One planning rule (stage 3, rule 4) can be violated on constraint instances constructed against the code. The judges' full-size random data and the simulator's quarters satisfied the rule. See `accepted/stage-4.txt` for details.
 
 ## How to read this repository
 
-Start with `FACTORY.md`: the seats, what the run cost, what failed, and how to stand the factory up.
+Start with `FACTORY.md`. It describes the seats, the cost of the run, what failed, and how to set up the factory.
 
 | Path | What it holds | Written by |
 |---|---|---|
@@ -79,9 +83,9 @@ Start with `FACTORY.md`: the seats, what the run cost, what failed, and how to s
 | `room.json` | the Band room of this run, downloaded whole and unchanged | Band |
 | `usage.json` | tokens per model, from the event's `harness usage` | event's tool |
 
-All 40 commits under the stage folders are by `builder`. Each of their short hashes appears in the room: 34 in the seats' messages, the rest in tool output. No commit by a person touches a stage folder.
+All 40 commits under the stage folders are by `builder`. Each of their short hashes appears in the room. Of these, 34 appear in the seats' messages and the rest appear in tool output. No commit by a person touches a stage folder.
 
-To get the numbers again from a clone (the event's kit prepared as its guide says, at `$KIT`):
+Prepare the event's kit at `$KIT` as directed by its guide. Run the following from a clone to reproduce the numbers.
 
 ```sh
 python3 factory/bin/run-report .
@@ -91,6 +95,6 @@ cd "$KIT" && .venv/bin/python -m harness run --track exposure --repo "$OLDPWD" -
 
 ## Credit
 
-Two ideas come from Lights Out by Zeyu Sun: a clock without a model that writes to the lead when the room is silent, and a program that refuses a stage whose records are incomplete. We wrote our own scripts for both. We also used Band Desktop, Claude Code and the event's kit.
+Two ideas come from Lights Out by Zeyu Sun. One is a clock without a model that writes to the lead when the room is silent. The other is a program that refuses a stage whose records are incomplete. We wrote our own scripts for both. We also used Band Desktop, Claude Code and the event's kit.
 
 Video: {{VIDEO_URL}}. Licence: MIT, in `LICENSE`.
