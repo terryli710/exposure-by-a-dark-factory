@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""same-commit <result repo> <run checks folder> <outside check folder>
+
+For every accepted stage, read from the primary files which commit each check judged and
+print one table row: the accepted commit, the sealed suite (tester), the independent
+reading of the specification (auditor), the browser walkthrough (auditor's screenshots),
+the event's check run by lead, and the event's check run afterwards on a fresh clone.
+Exits 1 if any check names another commit or did not pass."""
+import json, pathlib, re, subprocess, sys
+
+repo, checks, outside = (pathlib.Path(a) for a in sys.argv[1:4])
+git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True).stdout.strip()
+head = git("rev-parse", "HEAD")
+summary = json.loads((outside / "summary.json").read_text())
+rows, faults, out = [], [], {}
+
+def first_line(p):
+    if not p.exists(): return "missing"
+    words = p.read_text().splitlines()[0].split()
+    hashes = [w for w in words if re.fullmatch(r"[0-9a-f]{40}", w)]
+    return words[0] if words and all(x in p.name for x in hashes) else "other commit"
+
+for n in range(1, 5):
+    rec = repo / f"accepted/stage-{n}.txt"
+    if not rec.exists(): break
+    h = rec.read_text().split()[0]; s = h[:7]
+    r = {"stage": n, "commit": s}
+    # 1. sealed suite: seal committed before the stage's code, tester verdict on h
+    seal = repo / f"acceptance/stage-{n}.seal.md"
+    seal_commit = git("log", "--diff-filter=A", "--format=%h %cI", "--", str(seal.relative_to(repo))).splitlines()
+    digest = re.search(r"`([0-9a-f]{64})`", seal.read_text()) if seal.exists() else None
+    tv = repo / f"acceptance/verdicts/stage-{n}-{h}.md"
+    tests = re.search(r"Tests:\**\s*(\d+)|(\d+) tests;|(\d+) collected", seal.read_text()) if seal.exists() else None
+    if not tests and tv.exists():
+        tests = next((m for m in re.finditer(r"\b(\d{3,4})/(\d{3,4})\b", tv.read_text()) if m.group(1) == m.group(2)), None) or re.search(r"\b(\d{3,4}) passed", tv.read_text())
+    tests = next(g for g in tests.groups() if g) if tests else None
+    # first product code of the stage: the first commit under stage-n/ that is not a plain copy of the previous folder
+    first_code = None
+    for line in git("log", "--reverse", "--format=%H %cI", "--", f"stage-{n}").splitlines():
+        c, t = line.split()
+        if n > 1 and git("rev-parse", f"{c}:stage-{n}") == git("rev-parse", f"{c}:stage-{n-1}"): continue
+        first_code = (c[:7], t); break
+    r["sealed"] = {"seal_commit": seal_commit[-1].split()[0] if seal_commit else None, "sealed_at": seal_commit[-1].split()[1] if seal_commit else None,
+                   "digest": digest.group(1)[:8] if digest else None, "tests": int(tests) if tests else None, "first_code": first_code, "tester_verdict": first_line(tv), "file": str(tv.relative_to(repo))}
+    # 2. independent reading of the specification: auditor verdict on h, obligations ticked with evidence
+    av = repo / f"audit/verdicts/stage-{n}-{h}.md"
+    obl = (repo / f"audit/stage-{n}.md").read_text().splitlines() if (repo / f"audit/stage-{n}.md").exists() else []
+    boxes = [l for l in obl if re.match(r"\s*[-*]?\s*\d*\.?\s*\[[ xX]\]", l)]
+    ticked = [l for l in boxes if re.search(r"\[[xX]\]", l)]
+    r["spec_review"] = {"auditor_verdict": first_line(av), "file": str(av.relative_to(repo)), "obligations": len(boxes), "ticked": len(ticked)}
+    # 3. browser walkthrough: screenshots the auditor's verdict on h points to
+    text = av.read_text() if av.exists() else ""
+    folder = repo / f"audit/screens/stage-{n}"
+    shots = sorted(p.name for p in folder.glob("*.png")) if folder.exists() else []
+    tagged = [x for x in shots if x.startswith(s[:3]) or x.startswith(s[:4])] or shots
+    r["browser"] = {"screens": len(tagged), "folder": str(folder.relative_to(repo)) if shots else None, "named_in_verdict": f"screens/stage-{n}" in text,
+                    "widths": sorted(set(re.findall(r"\b(375|1280)\b", text)))}
+    # 4. the event's check, run by lead on a clean clone of h
+    lr = next(iter(sorted(checks.glob(f"lead-s{n}-{s}*/report.json"))), None)
+    lj = json.loads(lr.read_text()) if lr else {}
+    r["lead_check"] = {"revision": lj.get("revision", "")[:7], "mode": lj.get("mode"), "claimed": lj.get("claimed_stage"), "share": lj.get("share")}
+    # 5. the event's check afterwards, fresh clone of the final commit, isolated; the folder is the same as at h
+    f = summary["folders"].get(str(n), {})
+    same_tree = git("diff", "--stat", h, head, "--", f"stage-{n}") == ""
+    r["fresh_clone"] = {"claimed": f.get("claimed"), "share": f.get("share"), "mode": summary.get("mode"), "folder_unchanged_since": same_tree}
+    out[n] = r
+    ok = {
+        "tester verdict ACCEPT on h": r["sealed"]["tester_verdict"] == "ACCEPT",
+        "seal before first code": bool(seal_commit) and bool(first_code) and r["sealed"]["sealed_at"] < first_code[1],
+        "auditor verdict ACCEPT on h": r["spec_review"]["auditor_verdict"] == "ACCEPT",
+        "every obligation ticked": r["spec_review"]["obligations"] > 0 and r["spec_review"]["ticked"] == r["spec_review"]["obligations"],
+        "lead check on h": r["lead_check"]["revision"] == s and r["lead_check"]["claimed"] == str(n) and r["lead_check"]["mode"] == "isolated",
+        "fresh clone claims stage": r["fresh_clone"]["claimed"] is True and r["fresh_clone"]["mode"] == "isolated" and same_tree,
+    }
+    if n > 1: ok["browser walkthrough named in verdict on h"] = r["browser"]["named_in_verdict"] and r["browser"]["screens"] > 0
+    faults += [f"stage {n}: {k}" for k, v in ok.items() if not v]
+    b = r["browser"]
+    rows.append(f"| {n} | `{s}` | seal `{r['sealed']['seal_commit']}` at {r['sealed']['sealed_at'][11:16]}, first code `{first_code[0]}` at {first_code[1][11:16]}, {r['sealed']['tests']} tests; tester {r['sealed']['tester_verdict']} on `{s}` "
+                f"| auditor {r['spec_review']['auditor_verdict']} on `{s}`, {r['spec_review']['ticked']} of {r['spec_review']['obligations']} obligations with evidence "
+                f"| " + (f"{b['screens']} screenshots at {' and '.join(b['widths']) or '?'} px, `{b['folder']}`" if n > 1 else "no screen in this stage") +
+                f" | lead: claimed {r['lead_check']['claimed']}, isolated, on `{r['lead_check']['revision']}`; fresh clone: claimed, share {r['fresh_clone']['share']}, folder unchanged |")
+
+print("| Stage | Accepted commit | Sealed acceptance suite | Independent reading of the specification | Browser walkthrough | Event's check |")
+print("|---|---|---|---|---|---|")
+print("\n".join(rows))
+print()
+print("All checks name the accepted commit and passed." if not faults else "FAULTS:\n" + "\n".join(faults))
+(pathlib.Path.cwd() / "same-commit.json").write_text(json.dumps(out, indent=1))
+sys.exit(1 if faults else 0)

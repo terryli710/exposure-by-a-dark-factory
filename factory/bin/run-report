@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""run-report <run folder or submission repository> [--json]: every number the documents use, worked out from the
+room and the git history. Reads only."""
+import collections, json, pathlib, re, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.dont_write_bytecode = True
+from room import call, clock, find, git, load, named
+room, repo = find(sys.argv[1]); M = load(room)
+start = next(m["time"] for m in M if m["by"] == "User" and m["kind"] == "text")
+commits = []
+for line in git(repo, "log", "--reverse", "--format=%H|%an|%at|%s").splitlines():
+    h, who, at, subject = line.split("|", 3)
+    commits.append({"hash": h, "who": who, "time": int(at), "subject": subject, "files": git(repo, "show", "--format=", "--name-only", h).splitlines()})
+def first(path): return next((c for c in commits if any(f.startswith(path) for f in c["files"])), None)
+def last(path): return next((c for c in reversed(commits) if any(f.startswith(path) for f in c["files"])), None)
+
+seats = collections.OrderedDict()
+for m in M:
+    if m["by"] == "Agent": seats.setdefault(m["who"], collections.Counter())[m["kind"]] += 1
+for c in commits: seats.setdefault(c["who"], collections.Counter())["commit"] += 1
+calls = sum(s["tool_call"] for s in seats.values()) or 1
+
+stages = []
+for n in range(1, 5):
+    spec = [m for m, c in named(M, repo, rf"spec/stage-{n}\.md") if m["who"] == "lead"]
+    if not spec: break
+    s = {"stage": n, "opened": spec[0]["time"], "opened_message": spec[0]["id"]}
+    seal, accepted = first(f"acceptance/stage-{n}.seal.md"), last(f"accepted/stage-{n}.txt")
+    code = [c for c in commits if any(f.startswith(f"stage-{n}/") for f in c["files"])]
+    same = lambda c: n > 1 and git(repo, "rev-parse", f"{c['hash']}:stage-{n}") == git(repo, "rev-parse", f"{c['hash']}:stage-{n-1}")
+    code = [c for c in code if not same(c)]
+    s["seal"] = seal and seal["time"]; s["first_code"] = code[0]["time"] if code else None; s["code_commits"] = len(code)
+    s["last_change"] = code[-1]["time"] if code else None
+    s["verdicts"] = []
+    for who, seat in (("acceptance", "tester"), ("audit", "auditor")):
+        for c in commits:
+            for f in c["files"]:
+                got = re.fullmatch(rf"{who}/verdicts/stage-{n}-([0-9a-f]{{40}})\.md", f)
+                if not got: continue
+                top = (git(repo, "show", f"{c['hash']}:{f}").splitlines() or [""])[0]
+                said = re.search(r"\b(ACCEPT|REJECT)", top)
+                s["verdicts"].append({"revision": got.group(1), "seat": seat, "verdict": said.group(1) if said else "?", "time": c["time"], "commit": c["hash"], "file": f})
+    s["verdicts"].sort(key=lambda v: v["time"])
+    bad = {}
+    for v in s["verdicts"]:
+        if v["verdict"] == "REJECT": bad.setdefault(v["revision"], v)
+    s["rejections"] = []
+    for rev, v in bad.items():
+        fix = next((c for c in code if c["time"] > v["time"]), None)
+        told = next((m for m in M if m["kind"] == "text" and m["who"] == v["seat"] and rev[:7] in m["text"] and "REJECT" in m["text"].upper()), None)
+        both = {x["seat"]: x["verdict"] for x in s["verdicts"] if x["revision"] == rev}
+        s["rejections"].append({"revision": rev, "by": v["seat"], "verdicts": both, "file": v["file"], "message": told and told["id"], "fix": fix and fix["hash"], "minutes_to_fix": fix and round((fix["time"] - v["time"]) / 60)})
+    if accepted:
+        text = (repo / f"accepted/stage-{n}.txt").read_text()
+        got = re.search(r"\b[0-9a-f]{40}\b", text)
+        s.update(accepted=accepted["time"], minutes=round((accepted["time"] - s["opened"]) / 60), hash=got and got.group(), record=text)
+    audit = git(repo, "show", f"HEAD:audit/stage-{n}.md"); rows = re.findall(r"^\s*- \[([ x])\]", audit, re.M)
+    s["obligations"], s["obligations_met"] = len(rows), rows.count("x")
+    stages.append(s)
+for a, b in zip(stages, stages[1:]): b["previous_folder_last_change"] = a["last_change"]; b["opened_after_previous_froze"] = bool(a["last_change"] and a["last_change"] <= b["opened"])
+
+gaps = sorted(((b["time"] - a["time"]) / 60, a["time"]) for a, b in zip(M, M[1:]))[-3:][::-1]
+out = {"messages": len(M), "start": start, "end": M[-1]["time"], "minutes": round((M[-1]["time"] - start) / 60),
+       "human_messages": sum(m["by"] == "User" and m["kind"] == "text" for m in M), "clock_rings": seats.get("timekeeper", {}).get("text", 0),
+       "errors": sum(m["kind"] == "error" for m in M), "longest_silences": [[round(g), clock(t)] for g, t in gaps],
+       "seats": {k: dict(v, share=round(100 * v["tool_call"] / calls)) for k, v in seats.items()},
+       "notes_only_commits": [c["hash"][:7] for c in commits if c["files"] and all(re.search(r"notes\.md$", f, re.I) for f in c["files"])],
+       "commits": len(commits), "stages": stages}
+if "--json" in sys.argv: print(json.dumps(out, indent=1)); raise SystemExit
+print(f"# Run report: {room}\n\n{out['minutes']} minutes from the dispatch at {clock(start)} to {clock(out['end'])}. {len(M)} room events, {len(commits)} commits, {len(out['notes_only_commits'])} of them notes only.")
+print(f"Human messages: {out['human_messages']}. Clock rings: {out['clock_rings']}. Error events: {out['errors']}. Longest silences: " + ", ".join(f"{g} min from {t}" for g, t in out["longest_silences"]) + ".")
+print("\n| Seat | Tool calls | Share | Messages | Commits |\n|---|---|---|---|---|")
+for k, v in out["seats"].items(): print(f"| {k} | {v.get('tool_call', 0)} | {v['share']}% | {v.get('text', 0)} | {v.get('commit', 0)} |")
+print("\n| Stage | Opened | Seal | First code | Accepted | Minutes | Rejected | Obligations with evidence | Previous folder last changed |\n|---|---|---|---|---|---|---|---|---|")
+t = lambda x: clock(x) if x else "-"
+for s in stages: print(f"| {s['stage']} | {t(s['opened'])} | {t(s['seal'])} | {t(s['first_code'])}{' BEFORE SEAL' if s['first_code'] and (not s['seal'] or s['first_code'] < s['seal']) else ''} | {t(s.get('accepted'))} | {s.get('minutes', '-')} | {len(s['rejections'])} | {s['obligations_met']} of {s['obligations']} | {t(s.get('previous_folder_last_change'))}{'' if s.get('opened_after_previous_froze', True) else ' AFTER THIS STAGE OPENED'} |")
+print("\nVerdicts on each judged revision, in time order (split = one judge passed what the other did not):")
+for s in stages:
+    for rev in dict.fromkeys(v["revision"] for v in s["verdicts"]):
+        own = {v["seat"]: f"{v['seat']} {v['verdict']} {clock(v['time'])}" for v in s["verdicts"] if v["revision"] == rev}
+        kinds = {v["verdict"] for v in s["verdicts"] if v["revision"] == rev}
+        print(f"- stage {s['stage']} {rev[:7]}: " + ", ".join(own.values()) + ("  SPLIT" if len(kinds) > 1 else "") + ("  ONE FILE ONLY" if len(own) < 2 else ""))
+between = [m for m in M if m["kind"] == "text" and m["who"] in ("tester", "auditor")]
+other = {"tester": "auditor", "auditor": "tester"}; ids = {m["who"]: m["sid"] for m in M if m["by"] == "Agent"}
+direct = [m for m in between if f"@[[{ids.get(other[m['who']], '?')}]]" in m["text"]]
+print(f"Messages the two judges sent each other: {len(direct)}" + "".join(f"; {clock(m['time'])} {m['who']}" for m in direct))
+print("\nRejections:")
+for s in stages:
+    for r in s["rejections"]: print(f"- stage {s['stage']} {r['revision'][:7]} by {r['by']} ({', '.join(f'{a} {b}' for a, b in r['verdicts'].items())}): {r['file']}, message {r['message']}, next code commit {(r['fix'] or '-')[:7]} after {r['minutes_to_fix']} min")
+for s in stages:
+    if s.get("record"): print(f"\n## accepted/stage-{s['stage']}.txt\n{s['record'].strip()}")

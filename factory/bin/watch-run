@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Wait until the run ends (message to the human), a stage is accepted, goes silent for 15 min or hits a limit. Permission requests are refused by a hook, so they do not stop a seat."""
+import json,os,re,subprocess,time
+E=dict(os.environ,PATH=os.path.expanduser("~/.local/bin")+":/opt/homebrew/bin:/usr/bin:/bin")
+from where import RUN; RUN=str(RUN)
+r=json.load(open(RUN+"/run.json")); t0=time.time(); last="";ts=time.time()
+uid=re.search(r"\[user\]\s+(\S+)",subprocess.run(["band","whoami"],capture_output=True,text=True,env=E).stdout).group(1)
+why="12 h limit"; done=lambda: len([x for x in os.listdir(RUN+"/result/accepted") if x.startswith("stage-")]) if os.path.isdir(RUN+"/result/accepted") else 0; n0=done()
+SEATS,before=["lead","builder","tester","auditor"],[]
+while time.time()-t0<43200:
+    m=subprocess.run(["band","room","messages",r["room"]],capture_output=True,text=True,env=E).stdout
+    if m and m!=last: last=m; ts=time.time()
+    heads=re.findall(r"^\S+Z \[(\w+)\] (\S+) \(Agent\): (.*)$",m,re.M)
+    if os.path.exists(RUN+"/result/plan/final-report.md"): why="final report"; break
+    if done()>n0: why=f"stage {done()} accepted"; break
+    if any(k=="error" for k,s,b in heads): why="error event"; break
+    if time.time()-ts>900: why="silent for 15 min"; break
+    held=[x for x in SEATS if "[pending]" in subprocess.run(["band","--session","dfx-"+x,"permissions","list"],capture_output=True,text=True,env=E).stdout]
+    if set(held)&set(before): why="permission request held in Band: "+" ".join(held); break
+    before=held
+    time.sleep(60)
+print("RUN",r["id"],"STOPPED WATCHING:",why,"after",round((time.time()-t0)/60),"min")
+print(subprocess.run(["git","-C",RUN+"/result","log","--format=%h %an %ad %s","--date=format:%H:%M"],capture_output=True,text=True).stdout[:4000])
+print("\n".join(f"{k} {s}: {b[:500]}" for k,s,b in heads if k in("text","error"))[-5000:])

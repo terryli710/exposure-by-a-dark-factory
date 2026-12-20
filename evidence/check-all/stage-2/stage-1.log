@@ -1,0 +1,11 @@
+$ docker run --rm --name df-runner-80b5c520c298 --network df-run-ec18df130cc940799abfa968dbbf3ef1 -v /Users/Shared/dark-factory/workspace/starfield-buildathon-2026:/work:ro -v /Users/Shared/dark-factory/workspace/outside-official-a/check-all/stage-2:/out -e PYTHONDONTWRITEBYTECODE=1 -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 -e COLUMNS=200 -w /work df-harness-runner python -m pytest challenges/exposure/test/stage_1 --base-url http://df-svc-cef32b84d776:8080 -p harness.plugin --rootdir challenges/exposure/test -q --control-dir /out/control --implementation-stage 2 --harness-summary /out/stage-1.counts.json
+
+........                                                                                                                                                                                         [100%]
+=========================================================================================== warnings summary ===========================================================================================
+../usr/local/lib/python3.12/site-packages/_pytest/cacheprovider.py:469
+  /usr/local/lib/python3.12/site-packages/_pytest/cacheprovider.py:469: PytestCacheWarning: could not create cache path /work/challenges/exposure/test/.pytest_cache/v/cache/nodeids: [Errno 30] Read-only file system: '/work/challenges/exposure/test/pytest-cache-files-xksbnrg5'
+    config.cache.set("cache/nodeids", sorted(self.cached_nodeids))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+8 passed, 1 warning in 0.12s
+

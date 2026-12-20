@@ -1,0 +1,120 @@
+{
+  "revision": "aa61f7b954a54302b68d082ca45ac4697498143f",
+  "track": "exposure",
+  "stages": {
+    "1": "pass",
+    "2": "pass",
+    "3": "pass"
+  },
+  "highest_contiguous": 3,
+  "started_at": "2026-12-17T09:26:03.985343+00:00",
+  "finished_at": "2026-12-17T09:26:12.521896+00:00",
+  "schema_version": 2,
+  "run_id": "fb572fe4c659452ab5d1cfd4cf1241dc",
+  "mode": "isolated",
+  "provenance": "working-tree",
+  "state": "completed",
+  "pytest_args": [],
+  "suite_digest": "75af29a1b38bd53e90bd68c6b63f2f40408ea67e8d82caca31498719702b54df",
+  "suite_digests": {
+    "1": "38b26d267706c7b1889f172aadc38a05bb38e07c8000fff6078d7f89a516b97d",
+    "2": "f629d38deacadf0cce45a8a13e87c2daa16c6a556ea8e4fd093bd282a4b7fe12",
+    "3": "4e89930f8cde55aba9084cb5d4ab94d932e482a0b1563f719785823f5674b516"
+  },
+  "checks": {
+    "1": {
+      "collected": 8,
+      "passed": 8,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "xfailed": 0,
+      "leaks": 0,
+      "fabrications": 0,
+      "economy": null,
+      "files": {
+        "stage_1/test_sample.py": {
+          "passed": 8,
+          "total": 8
+        }
+      }
+    },
+    "2": {
+      "collected": 12,
+      "passed": 12,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "xfailed": 0,
+      "leaks": 0,
+      "fabrications": 0,
+      "economy": null,
+      "files": {
+        "stage_2/test_sample.py": {
+          "passed": 12,
+          "total": 12
+        }
+      }
+    },
+    "3": {
+      "collected": 6,
+      "passed": 6,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "xfailed": 0,
+      "leaks": 0,
+      "fabrications": 0,
+      "economy": null,
+      "files": {
+        "stage_3/test_sample.py": {
+          "passed": 6,
+          "total": 6
+        }
+      }
+    }
+  },
+  "implementation_stage": "3",
+  "overshoot": null,
+  "claimed_stage": "3",
+  "share": 1.0,
+  "upgrade_sources": {
+    "2": {
+      "folder": "/Users/Shared/dark-factory/workspace/run/lead-clones/s3-aa61f7b/stage-1",
+      "revision": "aa61f7b954a54302b68d082ca45ac4697498143f"
+    },
+    "3": {
+      "folder": "/Users/Shared/dark-factory/workspace/run/lead-clones/s3-aa61f7b/stage-2",
+      "revision": "aa61f7b954a54302b68d082ca45ac4697498143f"
+    },
+    "4": {
+      "folder": "/Users/Shared/dark-factory/workspace/run/lead-clones/s3-aa61f7b/stage-3",
+      "revision": "aa61f7b954a54302b68d082ca45ac4697498143f"
+    }
+  },
+  "probe": {
+    "suite": "4",
+    "status": "fail",
+    "checks": {
+      "collected": 6,
+      "passed": 0,
+      "failed": 1,
+      "errors": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "xfailed": 0,
+      "leaks": 0,
+      "fabrications": 0,
+      "economy": null,
+      "files": {
+        "stage_4/test_sample.py": {
+          "passed": 0,
+          "total": 6
+        }
+      }
+    }
+  }
+}

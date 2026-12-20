@@ -1,0 +1,8 @@
+Tokens per seat session of official-a, from factory/bin/seat-usage (run before the next run), priced with the event's harness/usage.py PRICES table.
+lead and builder work in the same folder (result); the session that Band attributes to lead (12.33 at Band's own catalog) is the smaller one, d9d82cb4.
+
+auditor  session 1900170c claude-sonnet-5-5: 54,523,749 tokens (input 1,220, cache write 1,891,502, cache read 52,004,275, output 626,752), 562 turns, $16.20
+lead     session d9d82cb4 claude-opus-5-5: 25,029,032 tokens (input 674, cache write 480,435, cache read 24,367,224, output 180,699), 263 turns, $10.89
+builder  session f2b27037 claude-opus-5-5: 128,540,269 tokens (input 2,596, cache write 3,086,889, cache read 124,244,645, output 1,206,139), 1253 turns, $64.42
+tester   session 7ac7702a claude-opus-5-5: 96,873,593 tokens (input 2,012, cache write 2,834,501, cache read 93,093,687, output 943,393), 951 turns, $51.67
+total $143.18

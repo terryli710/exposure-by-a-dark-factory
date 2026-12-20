@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""room-lint <run folder or submission repository> [--kit <folder>]: what a strict judge could object to in the room.
+Exits 1 when a rule is broken. Never prints a secret. Reads only."""
+import collections, pathlib, re, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.dont_write_bytecode = True
+from where import W
+from room import call, clock, find, git, load, named
+KIT = pathlib.Path(sys.argv[sys.argv.index("--kit") + 1]) if "--kit" in sys.argv else W / "starfield-buildathon-2026"
+sys.path.insert(0, str(KIT)); from harness.check import SECRETS  # the organizers' own patterns
+room, repo = find(sys.argv[1]); M = load(room); bad, look = [], []
+def show(m, c, what):
+    i = re.search(what, c); i = i.start() if i else 0
+    return f"{clock(m['time'])} {m['who']}: {c[max(0, i - 90):i + 130]!r}"
+
+human = [m for m in M if m["by"] == "User" and m["kind"] == "text"]
+if len(human) != 1: bad.append(f"{len(human)} human messages: " + ", ".join(clock(m["time"]) for m in human))
+rings = [m for m in M if m["who"] == "timekeeper" and m["kind"] == "text"]
+(bad if len(rings) > 1 else look).append(f"the clock rang {len(rings)} times " + ", ".join(clock(m["time"]) for m in rings))
+
+asked = [m for m in M if m["kind"] == "text" and "Permission needed" in m["text"][:60]]
+if asked: bad.append(f"{len(asked)} requests for a permission: " + ", ".join(f"{clock(m['time'])} {m['who']}" for m in asked))
+
+for name, pattern in SECRETS:
+    if name == "env-assignment": continue  # a guess that is wrong in source code; the organizers skip it for the room too
+    hits = [m for m in M if re.search(pattern, m["text"])]
+    if hits: bad.append(f"{len(hits)} events hold something shaped like a {name}: " + ", ".join(f"{clock(m['time'])} {m['who']} {m['kind']}" for m in hits[:6]))
+
+frozen, changed = {}, {}
+for n in range(1, 5):
+    at = git(repo, "log", "--reverse", "--format=%at", "--", f"accepted/stage-{n}.txt").splitlines()
+    if at: frozen[n] = int(at[0])
+    at = git(repo, "log", "-1", "--format=%at", "--", f"stage-{n}")
+    if at: changed[n] = int(at)
+for n in range(2, 5):
+    for what, label in ((rf"stage-{n}\.md(?!\S*verdict)", "specification"), (rf"\bworld_{n}\b", "simulator")):
+        early = [(m, c) for m, c in named(M, repo, what) if m["time"] < frozen.get(n - 1, 9e12) - 1 and (label == "simulator" or "spec" in c)]
+        early = [x for x in early if not re.search(rf"(audit|acceptance|plan|rulings|reading)[^\s]*stage-{n}\.md", x[1]) or f"spec/stage-{n}.md" in x[1]]
+        # The guide judges a later specification against the time the earlier folder last changed.
+        worse = [x for x in early if x[0]["time"] < changed.get(n - 1, 9e12)]
+        if worse: bad.append(f"stage {n} {label} named by {len(worse)} commands before stage-{n - 1}/ last changed: " + show(*worse[0], what))
+        elif early: look.append(f"stage {n} {label} named by {len(early)} commands after stage-{n - 1}/ last changed but before its acceptance was committed: " + show(*early[0], what))
+
+secret = r"exposure/test/(?!world_\d|held|__pycache__)\S+|\b(conftest|fixtures)\.py|\btest/stage_\d"
+own = r"run/(result|tester|auditor|clones|sim|lead-clones)"
+for m, c in named(M, repo, secret):
+    if re.search(r"challenges/\S*/test", c): bad.append("check sources named: " + show(m, c, secret))
+for m, c in named(M, repo, r"participant-guide"): look.append("participant guide named: " + show(m, c, "participant-guide"))
+reads = r"(\b(cat|sed -n|head|tail|less|grep|rg|awk|nl)\b[^|;&\n]*\b(world_\d|held)\.py|getsource)"
+for m, c in named(M, repo, r"\bworld_\d|\bheld\b"):
+    tool, _ = call(m)
+    if m["who"] in ("builder", "auditor", "lead") and (re.search(reads, c) or tool == "Read") and not re.search(r"grep -r", c): bad.append("simulator source read by a seat that may only run it: " + show(m, c, reads))
+listing = r"\bls\b[^|;&\n]*challenges/\S*/test|\bfind\b[^|;&\n]*(starfield|challenges)"
+for m, c in named(M, repo, listing): look.append("folder of checks listed: " + show(m, c, listing))
+
+text = "\n".join(m["text"] for m in M)
+mails = collections.Counter(re.findall(r"[\w.+-]+@[\w-]+\.(?:com|org|edu|net|io|dev|me)\b", text))
+if mails: look.append("e-mail addresses: " + ", ".join(f"{k.split('@')[0][:2]}...@{k.split('@')[1]} x{v}" for k, v in mails.most_common(12)))
+homes = collections.Counter(re.findall(r"/Users/([\w.-]+)", text)); look.append("home folders named: " + ", ".join(f"{k} x{v}" for k, v in homes.most_common()))
+others = collections.Counter(re.findall(r"/Users/[\w.-]+/(?:Developer/)?(?!Developer)([\w.-]+)", text)); others.pop("dark-factory", None)
+if others: look.append("folders outside this project: " + ", ".join(f"{k} x{v}" for k, v in others.most_common(15)))
+ps = [m for m, c in named(M, repo, r"(^|[;&|\n]\s*)(ps|pgrep -fl|top|lsof|who|last) ")]
+if ps: look.append(f"{len(ps)} commands that list processes or users, read their output: " + ", ".join(f"{clock(m['time'])} {m['who']}" for m in ps[:12]))
+print(f"{room}: {len(M)} events\n" + "\n".join("BROKEN: " + b for b in bad) + ("\n" if bad else "") + "\n".join("look: " + b for b in look))
+raise SystemExit(bool(bad))

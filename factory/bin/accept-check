@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""accept-check <stage> <full hash> <report.json>: run in the result repository; exits 0 only when the records
+for that exact revision are complete: tests sealed before product code, both verdicts, every obligation with
+evidence, an isolated check report that claims the stage, and no accepted folder changed."""
+import json, pathlib, re, subprocess, sys
+if len(sys.argv) != 4: raise SystemExit(__doc__)
+n, rev, report = int(sys.argv[1]), sys.argv[2], json.loads(pathlib.Path(sys.argv[3]).read_text())
+bad = []
+def git(*a): return subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+def commits(path): return git("log", "--reverse", "--format=%H", "--", path).split()
+def tree(commit, stage): return git("rev-parse", "--verify", "-q", f"{commit}:stage-{stage}")
+if git("rev-parse", "--verify", "-q", rev + "^{commit}") != rev: raise SystemExit("not a full commit hash: " + rev)
+
+seal = commits(f"acceptance/stage-{n}.seal.md")
+# The folder may exist before the seal only as an exact copy of the previous stage.
+code = [c for c in commits(f"stage-{n}") if n == 1 or tree(c, n) != tree(c, n - 1)]
+if not seal: bad.append("the suite has no committed seal")
+elif code and subprocess.run(["git", "merge-base", "--is-ancestor", seal[0], code[0]]).returncode:
+    bad.append(f"product code {code[0][:7]} was committed before the seal {seal[0][:7]}")
+
+for who in ("acceptance", "audit"):
+    text = git("show", f"HEAD:{who}/verdicts/stage-{n}-{rev}.md")
+    if not text: bad.append(f"no committed {who} verdict for this revision")
+    elif not re.search(r"\bACCEPT\b", text.splitlines()[0]): bad.append(f"the {who} verdict does not start with ACCEPT")
+
+rows = re.findall(r"^\s*- \[([ x])\] (.*)$", git("show", f"HEAD:audit/stage-{n}.md"), re.M)
+if not rows: bad.append("the audit lists no obligations")
+for mark, text in rows:
+    if mark != "x" or not re.search(r"\b[0-9a-f]{7,40}\b", text): bad.append("no evidence: " + text[:90])
+
+want = {"state": "completed", "mode": "isolated", "revision": rev, "claimed_stage": str(n), "overshoot": None}
+for key, value in want.items():
+    if report.get(key) != value: bad.append(f"check report: {key} is {report.get(key)!r}, not {value!r}")
+
+if tree("HEAD", n) != tree(rev, n): bad.append(f"stage-{n} changed after this revision")
+for k in range(1, n):
+    done = re.search(r"\b[0-9a-f]{40}\b", git("show", f"HEAD:accepted/stage-{k}.txt"))
+    if not done or tree("HEAD", k) != tree(done.group(), k): bad.append(f"stage-{k} is not its accepted revision")
+
+print("\n".join("REFUSED: " + b for b in bad) or f"complete: stage {n} at {rev}")
+sys.exit(bool(bad))

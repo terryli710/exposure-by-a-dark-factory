@@ -1,0 +1,1 @@
+vocabulary.for_track("exposure"): 62 words; files scanned: 11 (mandates/auditor.md, mandates/builder.md, mandates/lead.md, mandates/tester.md, mandates/timekeeper.md, factory/protocol.md, factory/mandates/auditor.md, factory/mandates/builder.md, factory/mandates/lead.md, factory/mandates/tester.md, factory/mandates/timekeeper.md); hits: 0 []

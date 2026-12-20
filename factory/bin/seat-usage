@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+# per-seat token use and wall-clock activity of the current run, from each seat's Claude transcripts
+import json,glob,os,re,collections,datetime as d
+from where import RUN
+base=os.path.expanduser("~/.claude/projects"); run=json.load(open(RUN/"run.json"))
+t0=run["dispatched"]; tot=collections.defaultdict(collections.Counter); seen=set(); act=collections.defaultdict(list)
+for f in glob.glob(base+"/"+re.sub(r"[^A-Za-z0-9]","-",str(RUN))+"*/**/*.jsonl",recursive=True):
+    seat=f[len(base)+1:].split("/")[0].rsplit("run-",1)[-1]+" "+os.path.basename(f)[:8]
+    for l in open(f):
+        try:o=json.loads(l)
+        except: continue
+        m=o.get("message") or {}; u=m.get("usage") if isinstance(m,dict) else None
+        if not u or not o.get("timestamp"): continue
+        t=d.datetime.fromisoformat(o["timestamp"].replace("Z","+00:00")).timestamp()
+        if t<t0: continue
+        act[seat].append(t)
+        if m.get("id") in seen: continue
+        seen.add(m.get("id")); c=tot[seat,m.get("model")]
+        c["turns"]+=1
+        for k in("input_tokens","cache_creation_input_tokens","cache_read_input_tokens","output_tokens"): c[k]+=u.get(k,0)
+for k,c in sorted(tot.items()): print(k,dict(c))
+for s,a in act.items():
+    a.sort(); print(s,"active min",round(sum(min(y-x,120) for x,y in zip(a,a[1:]) if y-x<300)/60))

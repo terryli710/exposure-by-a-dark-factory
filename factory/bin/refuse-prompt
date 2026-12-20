@@ -1,0 +1,9 @@
+#!/bin/sh
+# PermissionRequest hook: an unattended seat never waits for a person, so anything not already allowed is refused.
+# Band keeps its own copy of the request and holds every reply of the seat until that copy is decided, so refuse it there too.
+cat >/dev/null
+nohup sh -c 'for wait in 2 5 10 30; do sleep $wait
+  band --session "dfx-$SEAT_NAME" permissions list | sed -n "s/^\(claude-permission:[^ ]*\) \[pending\].*/\1/p" |
+  while read -r id; do band --session "dfx-$SEAT_NAME" permissions deny "$id"; done
+done' </dev/null >/dev/null 2>&1 &
+echo '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Outside what this seat may do. Nobody will approve it. Work inside the workspace another way."}}}'

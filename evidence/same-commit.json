@@ -1,0 +1,171 @@
+{
+ "1": {
+  "stage": 1,
+  "commit": "c7e3534",
+  "sealed": {
+   "seal_commit": "b561617",
+   "sealed_at": "2026-12-16T21:28:55-08:00",
+   "digest": "3227303a",
+   "tests": 461,
+   "first_code": [
+    "1bd6913",
+    "2026-12-16T21:36:51-08:00"
+   ],
+   "tester_verdict": "ACCEPT",
+   "file": "acceptance/verdicts/stage-1-c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44.md"
+  },
+  "spec_review": {
+   "auditor_verdict": "ACCEPT",
+   "file": "audit/verdicts/stage-1-c7e3534cfd0eda0449f3d67b90b2a7aa5b1b6d44.md",
+   "obligations": 127,
+   "ticked": 127
+  },
+  "browser": {
+   "screens": 0,
+   "folder": null,
+   "named_in_verdict": false,
+   "widths": []
+  },
+  "lead_check": {
+   "revision": "c7e3534",
+   "mode": "isolated",
+   "claimed": "1",
+   "share": 1.0
+  },
+  "fresh_clone": {
+   "claimed": true,
+   "share": 1.0,
+   "mode": "isolated",
+   "folder_unchanged_since": true
+  }
+ },
+ "2": {
+  "stage": 2,
+  "commit": "05f0c74",
+  "sealed": {
+   "seal_commit": "777b68f",
+   "sealed_at": "2026-12-16T23:06:03-08:00",
+   "digest": "d0af2aee",
+   "tests": 580,
+   "first_code": [
+    "6d0d361",
+    "2026-12-16T23:14:40-08:00"
+   ],
+   "tester_verdict": "ACCEPT",
+   "file": "acceptance/verdicts/stage-2-05f0c74fe50a865fd66a810118c8a2c0feffd7f0.md"
+  },
+  "spec_review": {
+   "auditor_verdict": "ACCEPT",
+   "file": "audit/verdicts/stage-2-05f0c74fe50a865fd66a810118c8a2c0feffd7f0.md",
+   "obligations": 116,
+   "ticked": 116
+  },
+  "browser": {
+   "screens": 29,
+   "folder": "audit/screens/stage-2",
+   "named_in_verdict": true,
+   "widths": [
+    "1280",
+    "375"
+   ]
+  },
+  "lead_check": {
+   "revision": "05f0c74",
+   "mode": "isolated",
+   "claimed": "2",
+   "share": 1.0
+  },
+  "fresh_clone": {
+   "claimed": true,
+   "share": 1.0,
+   "mode": "isolated",
+   "folder_unchanged_since": true
+  }
+ },
+ "3": {
+  "stage": 3,
+  "commit": "c609a23",
+  "sealed": {
+   "seal_commit": "d2bbe16",
+   "sealed_at": "2026-12-17T00:26:11-08:00",
+   "digest": "501caf68",
+   "tests": 702,
+   "first_code": [
+    "8c6d2d8",
+    "2026-12-17T00:39:49-08:00"
+   ],
+   "tester_verdict": "ACCEPT",
+   "file": "acceptance/verdicts/stage-3-c609a234d67a3ea70132ff57ec023f4a44aba7cd.md"
+  },
+  "spec_review": {
+   "auditor_verdict": "ACCEPT",
+   "file": "audit/verdicts/stage-3-c609a234d67a3ea70132ff57ec023f4a44aba7cd.md",
+   "obligations": 118,
+   "ticked": 118
+  },
+  "browser": {
+   "screens": 40,
+   "folder": "audit/screens/stage-3",
+   "named_in_verdict": true,
+   "widths": [
+    "1280",
+    "375"
+   ]
+  },
+  "lead_check": {
+   "revision": "c609a23",
+   "mode": "isolated",
+   "claimed": "3",
+   "share": 1.0
+  },
+  "fresh_clone": {
+   "claimed": true,
+   "share": 1.0,
+   "mode": "isolated",
+   "folder_unchanged_since": true
+  }
+ },
+ "4": {
+  "stage": 4,
+  "commit": "38548c4",
+  "sealed": {
+   "seal_commit": "4430f58",
+   "sealed_at": "2026-12-17T03:26:23-08:00",
+   "digest": "f15f93a3",
+   "tests": 871,
+   "first_code": [
+    "99a1d9a",
+    "2026-12-17T03:43:29-08:00"
+   ],
+   "tester_verdict": "ACCEPT",
+   "file": "acceptance/verdicts/stage-4-38548c46fd01a4e071b26e5787af7017ec09605b.md"
+  },
+  "spec_review": {
+   "auditor_verdict": "ACCEPT",
+   "file": "audit/verdicts/stage-4-38548c46fd01a4e071b26e5787af7017ec09605b.md",
+   "obligations": 100,
+   "ticked": 100
+  },
+  "browser": {
+   "screens": 28,
+   "folder": "audit/screens/stage-4",
+   "named_in_verdict": true,
+   "widths": [
+    "1280",
+    "375"
+   ]
+  },
+  "lead_check": {
+   "revision": "38548c4",
+   "mode": "isolated",
+   "claimed": "4",
+   "share": 1.0
+  },
+  "fresh_clone": {
+   "claimed": true,
+   "share": 1.0,
+   "mode": "isolated",
+   "folder_unchanged_since": true
+  }
+ }
+}

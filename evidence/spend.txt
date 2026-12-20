@@ -1,0 +1,5 @@
+THE number for every document: $143.18
+- what: list-price equivalent of official-a token use, from usage.json (python -m harness usage, 4 seat sessions) priced with the event harness PRICES table (harness.usage.review), which is how judges read it. The seats ran on a subscription, so it is not a bill.
+- tokens: 304,966,643 in all (opus 250.4M over 3 sessions, sonnet 54.5M over 1); output 2,330,231 opus + 626,752 sonnet.
+- read 2026-12-20 08:05-08:25 PST, more than 3 days after the last seat activity (2026-12-17 06:51 PST).
+- cross-check only, not quoted: band usage rooms gives $165.22 for room 2b261a57 at Band catalog prices (lead 12.33, builder 73.68, tester 60.17, auditor 19.04); same tokens, other price list.

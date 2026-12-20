@@ -1,0 +1,11 @@
+Handoffs (lead messages that carry a whole specification verbatim, counted under the latest one they carry):
+- stage-1 (189 lines): 21:05 100.0% to auditor, tester; 21:29 100.0% to builder; 21:44 100.0% to auditor, tester; 21:44 100.0% to builder; 21:58 100.0% to builder; 22:03 100.0% to auditor, tester; 22:04 100.0% to builder; 22:06 100.0% to builder; 22:24 100.0% to auditor, tester; 22:33 100.0% to builder; 22:35 100.0% to auditor, tester
+- stage-2 (125 lines): 22:38 100.0% to auditor, tester; 23:06 100.0% to builder; 23:32 100.0% to auditor, tester; 23:32 100.0% to builder; 23:57 100.0% to auditor, tester; 23:58 100.0% to builder; 00:00 100.0% to auditor, tester
+- stage-3 (65 lines): 00:12 100.0% to auditor, builder, tester; 00:27 100.0% to builder; 01:26 100.0% to auditor, tester; 01:26 100.0% to builder; 01:42 100.0% to builder; 02:11 100.0% to auditor, tester; 02:17 100.0% to builder; 02:38 100.0% to auditor, tester; 02:38 100.0% to builder; 02:55 100.0% to builder; 03:01 100.0% to auditor, tester
+- stage-4 (72 lines): 03:08 100.0% to auditor, builder, tester; 03:26 100.0% to builder; 04:41 100.0% to auditor, tester; 04:41 100.0% to builder; 05:05 100.0% to builder; 05:07 100.0% to builder; 06:09 100.0% to auditor, tester; 06:23 100.0% to builder; 06:25 100.0% to auditor, tester
+
+Commits under stage-N/: 40; hash named in the room: 40; median 0.0 min to first mention; not named: none
+Commit authors: {'lead': 42, 'auditor': 31, 'tester': 24, 'builder': 40}; under stage-N/: {'builder': 40}
+
+Reciprocal @handle pairs: auditor<->builder (3/2); auditor<->lead (23/32); auditor<->tester (14/5); builder<->lead (21/33); builder<->tester (2/6); lead<->tester (35/29)
+Delivery time (first to last seat message): 21:05 to 06:51, 586 min

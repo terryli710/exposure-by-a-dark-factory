@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""doc-evidence <run folder or submission repository> [--kit <kit root>] [--json]: the Agent Teamwork numbers that
+run-report does not give. Reads only.
+- handoffs: for each stage, the lead messages that carry its specification, the share of the spec's lines they hold verbatim, and who they named
+- trace: commits under stage-N/, how many have their hash named in the room, and the time to the first mention
+- authors: commit authors (an operator commit under stage-N/ would show here)
+- pairs: seats that addressed each other by @handle, in both directions
+- delivery: first to last message a seat sent, as the participant guide defines delivery time"""
+import collections, json, pathlib, re, statistics, sys
+sys.path.insert(0, str(pathlib.Path.home() / "Developer/dark-factory/factory/bin")); sys.dont_write_bytecode = True
+from room import clock, find, git
+args = sys.argv[1:]
+kit = pathlib.Path(args[args.index("--kit") + 1]) if "--kit" in args else pathlib.Path("/Users/Shared/dark-factory/workspace/starfield-buildathon-2026")
+room, repo = find(args[0])
+raw = json.loads(room.read_text()); raw = raw["messages"] if isinstance(raw, dict) else raw
+g = lambda m, *ks: next((m[k] for k in ks if k in m and m[k] is not None), None)
+import datetime
+def t(m): return datetime.datetime.fromisoformat(g(m, "inserted_at", "insertedAt").replace("Z", "+00:00")).timestamp()
+raw.sort(key=t)
+kind = lambda m: g(m, "message_type", "messageType"); who = lambda m: g(m, "sender_name", "senderName")
+typ = lambda m: g(m, "sender_type", "senderType"); text = lambda m: g(m, "content") if isinstance(g(m, "content"), str) else json.dumps(g(m, "content"))
+said = [m for m in raw if kind(m) == "text" and typ(m) == "Agent"]
+# A console download writes mentions inline as @[[participant id]]; the CLI record has mention_names.
+names = {g(m, "sender_id", "senderId"): who(m) for m in raw if g(m, "sender_id", "senderId") and who(m)}
+def mentions(m):
+    got = g(m, "mention_names", "mentionNames")
+    if got: return got
+    return {i: names[i] for i in re.findall(r"@\[\[([0-9a-f-]{36})\]\]", text(m) or "") if i in names}
+out = {}
+
+# handoffs
+norm = lambda s: re.sub(r"\s+", " ", s).strip()
+spec_dir = kit / "challenges/exposure/spec"; specs = {}
+for spec in sorted(spec_dir.glob("stage-*.md")): specs[spec.stem] = [norm(l) for l in spec.read_text().splitlines() if len(norm(l)) > 20]
+found = {k: [] for k in specs}
+for m in said:
+    if who(m) != "lead": continue
+    body = norm(text(m)); shares = {k: sum(l in body for l in v) / max(1, len(v)) for k, v in specs.items()}
+    held = [k for k, v in shares.items() if v > 0.9]
+    if held:  # a message is counted for the latest specification it carries whole
+        k = max(held); found[k].append({"time": clock(t(m)), "share": round(100 * shares[k], 1), "to": sorted(mentions(m).values()), "id": g(m, "id")})
+out["handoffs"] = [{"stage": k, "spec_lines": len(specs[k]), "messages": found[k]} for k in specs]
+
+# trace
+everything = "\n".join(text(m) for m in raw)
+commits = [l.split("|", 2) for l in git(repo, "log", "--reverse", "--format=%H|%at|%an").splitlines()]
+stage_commits = [c for c in commits if any(f.startswith("stage-") for f in git(repo, "show", "--format=", "--name-only", c[0]).splitlines())]
+gaps, missing = [], []
+for h, at, an in stage_commits:
+    hit = next((m for m in raw if h[:7] in text(m) and t(m) >= int(at) - 60), None)
+    if hit: gaps.append((t(hit) - int(at)) / 60)
+    else: missing.append(h[:7])
+out["trace"] = {"stage_commits": len(stage_commits), "named_in_room": len(gaps), "not_named": missing,
+                "median_minutes_to_first_mention": round(statistics.median(gaps), 1) if gaps else None}
+out["authors"] = dict(collections.Counter(c[2] for c in commits))
+out["stage_authors"] = dict(collections.Counter(c[2] for c in stage_commits))
+
+# pairs
+seen = collections.Counter()
+for m in said:
+    for target in mentions(m).values():
+        if target != who(m): seen[(who(m), target)] += 1
+pairs = sorted({tuple(sorted(k)) for k in seen if (k[1], k[0]) in seen})
+out["pairs"] = [{"pair": list(p), "a_to_b": seen[p], "b_to_a": seen[(p[1], p[0])]} for p in pairs]
+
+# delivery
+out["delivery"] = {"first": clock(t(said[0])), "last": clock(t(said[-1])), "minutes": round((t(said[-1]) - t(said[0])) / 60)} if said else {}
+
+if "--json" in args: print(json.dumps(out, indent=1)); raise SystemExit
+print("Handoffs (lead messages that carry a whole specification verbatim, counted under the latest one they carry):")
+for h in out["handoffs"]:
+    print(f"- {h['stage']} ({h['spec_lines']} lines): " + ("; ".join(f"{m['time']} {m['share']}% to {', '.join(m['to'])}" for m in h["messages"]) or "none"))
+tr = out["trace"]; print(f"\nCommits under stage-N/: {tr['stage_commits']}; hash named in the room: {tr['named_in_room']}; median {tr['median_minutes_to_first_mention']} min to first mention; not named: {', '.join(tr['not_named']) or 'none'}")
+print(f"Commit authors: {out['authors']}; under stage-N/: {out['stage_authors']}")
+print("\nReciprocal @handle pairs: " + "; ".join(f"{p['pair'][0]}<->{p['pair'][1]} ({p['a_to_b']}/{p['b_to_a']})" for p in out["pairs"]))
+d = out["delivery"]; print(f"Delivery time (first to last seat message): {d.get('first')} to {d.get('last')}, {d.get('minutes')} min")

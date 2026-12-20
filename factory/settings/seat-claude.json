@@ -1,0 +1,77 @@
+{
+  "autoMemoryEnabled": false,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "allowWrite": [
+        "{WORKSPACE}",
+        "/private/tmp"
+      ],
+      "denyRead": [
+        "~/.ssh",
+        "~/.aws",
+        "~/.config",
+        "~/.codex",
+        "~/.jam",
+        "~/.claude",
+        "~/Obsidian",
+        "~/Developer",
+        "~/Library/Keychains"
+      ]
+    },
+    "network": {
+      "allowLocalBinding": true,
+      "allowUnixSockets": [
+        "{HOME}/.colima/darkfactory/docker.sock",
+        "{SHARED}/docker.sock",
+        "{HOME}/.jam/jam.sock"
+      ],
+      "allowedDomains": [
+        "pypi.org",
+        "files.pythonhosted.org",
+        "registry.npmjs.org"
+      ]
+    }
+  },
+  "permissions": {
+    "allow": [
+      "Read(/{WORKSPACE}/**)",
+      "Edit(/{WORKSPACE}/**)",
+      "Bash"
+    ],
+    "deny": [
+      "WebSearch",
+      "WebFetch",
+      "Task",
+      "AskUserQuestion",
+      "mcp__jam__AskUserQuestion",
+      "CronCreate",
+      "ScheduleWakeup",
+      "Monitor",
+      "PushNotification",
+      "SendMessage",
+      "Workflow",
+      "DesignSync",
+      "EnterPlanMode"
+    ]
+  },
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{FACTORY}/bin/refuse-prompt"
+          }
+        ]
+      }
+    ]
+  }
+}

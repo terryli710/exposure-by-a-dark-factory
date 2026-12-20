@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""timekeeper [--dry-run]: a clock with a seat identity, no model. Tells the lead when the whole room has been silent.
+The idea comes from the Lights Out factory."""
+import datetime, json, pathlib, re, subprocess, sys, time
+from where import RUN
+QUIET, MOST = 40 * 60, 6
+
+def due(silent, rings, since_ring):
+    """Whether to ring now: 40 silent minutes, and 40 since the last ring."""
+    return silent >= QUIET and rings < MOST and since_ring >= QUIET
+
+def silence(room, now):
+    out = subprocess.run(["band", "room", "messages", room, "--json"], capture_output=True, text=True, timeout=60).stdout
+    # A call that fails again and again is not progress, so neither the call nor its error counts as activity.
+    times = [m["inserted_at"] for m in json.loads(out)["messages"] if m["sender_name"] != "timekeeper"
+             and m.get("message_type") != "tool_call" and not str(m["content"]).startswith('{"is_error":true')]
+    return now - datetime.datetime.fromisoformat(max(times, default=datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()).replace("Z", "+00:00")).timestamp()
+
+def main():
+    run = json.loads((RUN / "run.json").read_text())
+    who = subprocess.run(["band", "whoami"], capture_output=True, text=True).stdout
+    owner = re.search(r"@(\S+)", who).group(1)
+    rings, last = 0, 0.0
+    if "--dry-run" in sys.argv: return print(f"@{owner}/lead", f"silent {silence(run['room'], time.time()) / 60:.1f} min")
+    def note(text):
+        with (RUN / "timekeeper.log").open("a") as log: log.write(f"{datetime.datetime.now():%m-%d %H:%M} {text}\n")
+    note(f"watching {run['id']}")
+    while json.loads((RUN / "run.json").read_text())["id"] == run["id"]:
+        if (RUN / "result/plan/final-report.md").exists(): return note("final report seen")
+        try:
+            now = time.time(); silent = silence(run["room"], now)
+            if due(silent, rings, now - last):
+                text = f"@{owner}/lead The room has been silent for {silent / 60:.0f} minutes."
+                sent = subprocess.run(["band", "--session", "dfx-timekeeper", "send", run["room"], text], capture_output=True, text=True, timeout=60)
+                note(f"ring {rings + 1} after {silent / 60:.0f} min, exit {sent.returncode} {sent.stderr.strip()[:160]}")
+                if sent.returncode == 0: rings, last = rings + 1, now
+        except Exception as problem: note(repr(problem))
+        time.sleep(60)
+
+if __name__ == "__main__": main()

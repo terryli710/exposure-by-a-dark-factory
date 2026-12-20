@@ -1,0 +1,24 @@
+{
+  "workspace": "/Users/Shared/dark-factory/workspace",
+  "sessions": 4,
+  "models": {
+    "claude-sonnet-5-5": {
+      "input": 1220,
+      "cache_write": 1891502,
+      "cache_read": 52004275,
+      "output": 626752,
+      "first": "2026-12-17T05:05:52.686Z",
+      "last": "2026-12-17T14:38:15.600Z",
+      "sessions": 1
+    },
+    "claude-opus-5-5": {
+      "input": 5282,
+      "cache_write": 6401825,
+      "cache_read": 241705556,
+      "output": 2330231,
+      "first": "2026-12-17T05:05:17.580Z",
+      "last": "2026-12-17T14:51:34.028Z",
+      "sessions": 3
+    }
+  }
+}
