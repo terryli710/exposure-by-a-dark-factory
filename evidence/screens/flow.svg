@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1424 560" font-family="Helvetica Neue,Helvetica,Arial,sans-serif" role="img" aria-label="One stage: the lead opens it for the tester and the auditor, who read the specification separately; the tester seals its tests; the builder offers one commit; both judge it; a rejection goes back to the builder; after two accepts the lead runs the event check and freezes the stage.">
+<defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#111"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c0261c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#157a3c"/></marker></defs>
+<rect width="1424" height="560" fill="#fff"/>
+<rect x="0" y="50" width="1424" height="106" rx="6" fill="#f5f6f8"/>
+<text x="16" y="98" font-size="22" font-weight="700" fill="#111" text-anchor="start">lead</text>
+<text x="16" y="123" font-size="16" font-weight="400" fill="#666" text-anchor="start">Opus 5.5, medium</text>
+<rect x="0" y="178" width="1424" height="106" rx="6" fill="#f5f6f8"/>
+<text x="16" y="226" font-size="22" font-weight="700" fill="#111" text-anchor="start">tester</text>
+<text x="16" y="251" font-size="16" font-weight="400" fill="#666" text-anchor="start">Opus 5.5, high</text>
+<rect x="0" y="300" width="1424" height="106" rx="6" fill="#f5f6f8"/>
+<text x="16" y="348" font-size="22" font-weight="700" fill="#111" text-anchor="start">auditor</text>
+<text x="16" y="373" font-size="16" font-weight="400" fill="#666" text-anchor="start">Sonnet 5.5, high</text>
+<rect x="0" y="440" width="1424" height="106" rx="6" fill="#f5f6f8"/>
+<text x="16" y="488" font-size="22" font-weight="700" fill="#111" text-anchor="start">builder</text>
+<text x="16" y="513" font-size="16" font-weight="400" fill="#666" text-anchor="start">Opus 5.5, high</text>
+<rect x="196" y="60" width="214" height="86" rx="9" fill="#fff" stroke="#111" stroke-width="1.6"/>
+<text x="212" y="90" font-size="19" font-weight="700" fill="#111" text-anchor="start">Opens the stage</text>
+<text x="212" y="114" font-size="17" font-weight="400" fill="#333" text-anchor="start">with the complete</text>
+<text x="212" y="135" font-size="17" font-weight="400" fill="#333" text-anchor="start">specification</text>
+<rect x="486" y="188" width="226" height="86" rx="9" fill="#fff" stroke="#111" stroke-width="1.6"/>
+<text x="502" y="218" font-size="19" font-weight="700" fill="#111" text-anchor="start">Writes its tests</text>
+<text x="502" y="242" font-size="17" font-weight="400" fill="#333" text-anchor="start">from the text and seals</text>
+<text x="502" y="263" font-size="17" font-weight="400" fill="#333" text-anchor="start">them by hash</text>
+<rect x="486" y="310" width="226" height="86" rx="9" fill="#fff" stroke="#111" stroke-width="1.6"/>
+<text x="502" y="340" font-size="19" font-weight="700" fill="#111" text-anchor="start">Lists every obligation</text>
+<text x="502" y="364" font-size="17" font-weight="400" fill="#333" text-anchor="start">and how an outsider</text>
+<text x="502" y="385" font-size="17" font-weight="400" fill="#333" text-anchor="start">could see it holds</text>
+<rect x="672" y="450" width="238" height="86" rx="9" fill="#fff" stroke="#111" stroke-width="1.6"/>
+<text x="688" y="480" font-size="19" font-weight="700" fill="#111" text-anchor="start">Writes the service</text>
+<text x="688" y="504" font-size="17" font-weight="400" fill="#333" text-anchor="start">and offers one commit,</text>
+<text x="688" y="525" font-size="17" font-weight="400" fill="#333" text-anchor="start">after the seal</text>
+<rect x="880" y="188" width="236" height="86" rx="9" fill="#fff" stroke="#111" stroke-width="1.6"/>
+<text x="896" y="218" font-size="19" font-weight="700" fill="#111" text-anchor="start">Judges that commit</text>
+<text x="896" y="242" font-size="17" font-weight="400" fill="#333" text-anchor="start">with the sealed tests,</text>
+<text x="896" y="263" font-size="17" font-weight="400" fill="#333" text-anchor="start">from its own copy</text>
+<rect x="880" y="310" width="236" height="86" rx="9" fill="#fff" stroke="#111" stroke-width="1.6"/>
+<text x="896" y="340" font-size="19" font-weight="700" fill="#111" text-anchor="start">Judges that commit</text>
+<text x="896" y="364" font-size="17" font-weight="400" fill="#333" text-anchor="start">by obligation, with the</text>
+<text x="896" y="385" font-size="17" font-weight="400" fill="#333" text-anchor="start">screen in a browser</text>
+<rect x="1178" y="60" width="236" height="86" rx="9" fill="#fff" stroke="#157a3c" stroke-width="1.6"/>
+<text x="1194" y="90" font-size="19" font-weight="700" fill="#111" text-anchor="start">Accepts and freezes</text>
+<text x="1194" y="114" font-size="17" font-weight="400" fill="#333" text-anchor="start">event's check on a clean</text>
+<text x="1194" y="135" font-size="17" font-weight="400" fill="#333" text-anchor="start">clone, then record check</text>
+<rect x="474" y="170" width="250" height="244" rx="13" fill="none" stroke="#8a8f98" stroke-width="1.5" stroke-dasharray="5 5"/>
+<rect x="868" y="170" width="260" height="244" rx="13" fill="none" stroke="#8a8f98" stroke-width="1.5" stroke-dasharray="5 5"/>
+<path d="M410 103H440V292H472" fill="none" stroke="#111" stroke-width="2.4" marker-end="url(#k)"/>
+<path d="M599 276V308" stroke="#111" stroke-width="2" marker-start="url(#k)" marker-end="url(#k)"/>
+<path d="M560 414V493H670" fill="none" stroke="#111" stroke-width="2.4" marker-end="url(#k)"/>
+<path d="M791 450V292H866" fill="none" stroke="#111" stroke-width="2.4" marker-end="url(#k)"/>
+<path d="M998 414V493H912" fill="none" stroke="#c0261c" stroke-width="2.4" marker-end="url(#r)"/>
+<path d="M1128 292H1296V148" fill="none" stroke="#157a3c" stroke-width="2.4" marker-end="url(#g)"/>
+<path d="M1296 60V24H303V58" fill="none" stroke="#111" stroke-width="2.4" marker-end="url(#k)"/>
+<text x="800" y="17" font-size="17" font-weight="400" fill="#333" text-anchor="middle">next stage, four in all</text>
+<text x="1012" y="470" font-size="17" font-weight="700" fill="#c0261c" text-anchor="start">REJECT: a fix request</text>
+<text x="1012" y="492" font-size="17" font-weight="400" fill="#c0261c" text-anchor="start">with a command that reproduces the fault.</text>
+<text x="1012" y="514" font-size="17" font-weight="400" fill="#c0261c" text-anchor="start">Five rejections in this run, each on a</text>
+<text x="1012" y="536" font-size="17" font-weight="400" fill="#c0261c" text-anchor="start">commit that had passed the event's check</text>
+<text x="612" y="297" font-size="15" font-weight="400" fill="#333" text-anchor="start">compare lists</text>
+<text x="1146" y="318" font-size="17" font-weight="700" fill="#157a3c" text-anchor="start">both ACCEPT the</text>
+<text x="1146" y="340" font-size="17" font-weight="700" fill="#157a3c" text-anchor="start">same commit</text>
+</svg>

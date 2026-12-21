@@ -4,9 +4,20 @@ Team Teal Workflow, track `exposure`.
 
 Exposure tells an operations team which of its deployments run vulnerable software and which upgrades to make today. Four coding agents in one Band room built it from one human message.
 
-The build ran in four stages. A stage was accepted only after two independent judges had passed the same commit, and the event's check had claimed that same commit on a clean clone.
+**Video:** <https://youtu.be/yfv1yISd3wk> (3:46)
 
-**This run.** A human sent one message at 21:05 PT on 16 December 2026. All four stages were accepted by 06:38 the next morning. There were 586 minutes between the first and last seat messages. The accepted commits were `c7e3534`, `05f0c74`, `c609a23`, `38548c4`. Five revisions were rejected before those commits were accepted. Every one of the five had passed the event's own check. A clean clone of the final commit, checked with `harness run --all --mode isolated`, claims every stage with a share of 1.0. At list prices, 305 million tokens cost $143.18. The seats ran on a subscription, so this figure is not a bill. The clock never needed to send a message. Nobody wrote in the room after the first message.
+- **Result:** all four stages accepted. A clean clone of the final commit, checked with `harness run --all --mode isolated`, claims every stage with a share of 1.0.
+- **Human input:** one message, at 21:05 PT on 16 December 2026. Nobody wrote in the room after it.
+- **Time:** the last stage was accepted at 06:38 the next morning. The last seat message came at 06:51, 586 minutes after the first.
+- **Cost:** $143.18 at list prices, for 305 million tokens. The seats ran on a subscription, so this figure is not a bill.
+- **Bad work caught:** five revisions were rejected. Every one of them had passed the event's own check.
+- **Limits:** all four seats are Claude models, and one planning rule can still be broken on data built against the code. `FACTORY.md` lists the rest.
+
+## How a stage is accepted
+
+![One stage: the lead opens it, the tester and the auditor read the specification separately, the tester seals its tests, the builder offers one commit, both judge it, a rejection goes back to the builder, and after two accepts the lead runs the event's check and freezes the stage](evidence/screens/flow.svg)
+
+A stage was accepted only after two independent judges had passed the same commit, and the event's check had claimed that same commit on a clean clone. A clock without a model writes to the lead if the room falls silent. It never needed to.
 
 ## Two judges and the event's check, on one commit
 
@@ -97,4 +108,4 @@ cd "$KIT" && .venv/bin/python -m harness run --track exposure --repo "$OLDPWD" -
 
 Two ideas come from Lights Out by Zeyu Sun. One is a clock without a model that writes to the lead when the room is silent. The other is a program that refuses a stage whose records are incomplete. We wrote our own scripts for both. We also used Band Desktop, Claude Code and the event's kit.
 
-Video: <https://youtu.be/ZV80uUUq2Zs>. Licence: MIT, in `LICENSE`.
+Licence: MIT, in `LICENSE`.
