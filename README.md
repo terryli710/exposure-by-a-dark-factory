@@ -97,4 +97,4 @@ cd "$KIT" && .venv/bin/python -m harness run --track exposure --repo "$OLDPWD" -
 
 Two ideas come from Lights Out by Zeyu Sun. One is a clock without a model that writes to the lead when the room is silent. The other is a program that refuses a stage whose records are incomplete. We wrote our own scripts for both. We also used Band Desktop, Claude Code and the event's kit.
 
-The video is on the project's HackerSquad page. Licence: MIT, in `LICENSE`.
+Video: <https://youtu.be/ZV80uUUq2Zs>. Licence: MIT, in `LICENSE`.
